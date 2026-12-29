@@ -66,7 +66,7 @@ const DEVELOP = `varying vec2 vUv; varying float vSun, vEx; uniform sampler2D uS
   // bright light rolls off towards its own colour, not towards white; only the very brightest goes pale in the middle
   vec3 roll(vec3 c) { vec3 a = aces(c); float m = max(max(c.r, c.g), c.b); if (m < 1e-5) return a;
     vec3 h = c / m; float t = aces(vec3(m)).g, pale = smoothstep(0.3, 4.6, log2(max(m, 1e-3))) * 0.84;
-    vec3 k = mix(h, vec3(1.0), pale * pale); k = pow(k, vec3(mix(1.0, 0.80, smoothstep(0.2, 2.5, m)))); return mix(a, k * t, 0.85 * smoothstep(0.12, 0.9, m)); }
+    vec3 k = mix(h, vec3(1.0), pale * pale); k = pow(k, vec3(mix(1.0, 0.80, smoothstep(0.2, 2.5, m)))); return mix(a, k * t, 0.68 * smoothstep(0.12, 0.9, m)); }
   vec3 src(vec2 uv) { return sound(textureLod(uSrc, uv, 0.0).rgb); }
   float disc(vec2 p, vec2 at, float r, float soft) { return smoothstep(r, r * (1.0 - soft), length(p - at)); }
   void main() {
@@ -213,7 +213,7 @@ export function makeLens(renderer) {
         streak.u.uSrc.value = T.mask.texture; streak.u.uStep.value = 0.85 / 64; streak.draw(renderer, T.ray2);
         streak.u.uSrc.value = T.ray2.texture; streak.u.uStep.value = 0.85 / 8; streak.draw(renderer, T.ray);
       }
-      d.uShaftK.value = shine * 0.17 * api.shafts; d.uFlare.value = shine > 0.002 ? shine * api.flare : 0; d.uMask.value = T.mask.texture; d.uShafts.value = T.ray.texture;
+      d.uShaftK.value = shine * 0.25 * api.shafts; d.uFlare.value = shine > 0.002 ? shine * api.flare : 0; d.uMask.value = T.mask.texture; d.uShafts.value = T.ray.texture;
       // all of it together
       d.uSrc.value = sub?.picture ?? tex; d.uGlowTex.value = B[0].texture; d.uNearGlow.value = D[2].texture; d.uWideGlow.value = B[4].texture;
       d.uGlowK.value = api.plain ? 0 : 0.10 * api.glow; d.uPx.value.set(1 / W, 1 / H); develop.draw(renderer, T.toned);
