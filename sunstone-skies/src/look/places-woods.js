@@ -152,7 +152,7 @@ export function makeWoods(renderer, { clear = () => false, extra = [] } = {}) {
   const get = (i, j, size, budget) => { const k = size + ':' + i + ',' + j; let c = chunks.get(k); if (!c && budget.n > 0) { c = chunk(i, j, size); chunks.set(k, c); budget.n--; } return c; };
   const show = [], was = new THREE.Vector3(1e9, 0, 0); let scale = 1;
   const api = {
-    group, sheets, get scale() { return scale; }, set scale(v) { scale = v; was.x = 1e9; mat.uniforms.uReach.value.set(FULL * v, FAR * v); dark.uniforms.uReach.value.set(FULL * v, FAR * v); },
+    group, sheets, get standing() { return show.reduce((n, c) => n + (c.mesh.visible ? c.mesh.geometry.instanceCount : 0), 0); }, get scale() { return scale; }, set scale(v) { scale = v; was.x = 1e9; mat.uniforms.uReach.value.set(FULL * v, FAR * v); dark.uniforms.uReach.value.set(FULL * v, FAR * v); },
     update(eye) {
       mat.uniforms.uEye.value.copy(eye); dark.uniforms.uEye.value.copy(eye);
       const jump = was.distanceTo(eye) > 900, budget = { n: jump ? 1e9 : 1 }; was.copy(eye); show.length = 0; const far = FAR * scale, split = NEAR * scale;

@@ -119,7 +119,7 @@ export async function makePlaces(renderer) {
 
   const eye = new THREE.Vector3(); let quality = 'high';
   return {
-    group, sites, woods, shade,
+    group, sites, woods, shade, get trees() { return woods.standing; }, // how many trees stand up round the eye
     get quality() { return quality; }, set quality(q) { quality = q; woods.scale = q === 'low' ? 0.5 : q === 'medium' ? 0.75 : 1; if (q === 'low') shade.stop(); },
     update(camera) {
       camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld);
