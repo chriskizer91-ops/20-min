@@ -1,5 +1,5 @@
 // build.mjs: makes the pages in dist/, each one file with everything inside (three.js, the ships, their painted
-// textures, the map and the two game fonts), so they open on a phone with no internet.
+// textures, the map and the fonts: assets/fonts/LICENSE.txt), so they open on a phone with no internet.
 //   dist/game.html     Sunstone Skies: fly the Captain's ships over the map
 //   dist/hangar.html   the Captain's ships up close
 //   dist/shipyard.html the levelled-up Frigate: her working parts, damage, garage fittings and crystal power
@@ -26,6 +26,7 @@ for (const P of PAGES.filter((p) => !only || p.name === only)) {
   let html = readFileSync(root + P.html, 'utf8')
     .replace('/*FONT_DISPLAY*/', font('jacquard-12.woff'))
     .replace('/*FONT_BODY*/', font('pixelify-sans.woff'));
+  html = html.replace(/\/\*FONT:([\w.-]+)\*\//g, (_, f) => `data:font/woff2;base64,${readFileSync(root + 'assets/fonts/' + f).toString('base64')}`); // the game's own fonts, by name
   html = html.replace('<!--SCRIPT-->', () => `<script>${js}</script>`);
   writeFileSync(`${root}dist/${P.name}.html`, html);
   const page = html.replace(/<!doctype html>\s*<html[^>]*>\s*<head>\s*/i, '').replace(/<meta charset="utf-8">\s*<meta name="viewport"[^>]*>\s*/i, '')

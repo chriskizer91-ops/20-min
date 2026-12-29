@@ -26,7 +26,7 @@ export function makeGuide(env) {
     box.hidden = false;
     $('guide-n').textContent = `Flight guide ${i + 1} of ${LESSONS.length}`;
     $('guide-title').textContent = LESSONS[i][0]; $('guide-text').textContent = LESSONS[i][1];
-    $('guide-next').textContent = i === LESSONS.length - 1 ? 'Ready to fly' : 'Next tip →';
+    $('guide-next').textContent = i === LESSONS.length - 1 ? 'Ready to fly' : 'Next tip';
   }
   const next = () => show(step + 1);
   $('guide-next').addEventListener('click', next);

@@ -62,7 +62,8 @@ itself, and so do the settings.
 | 1–6 | in port: sail another ship you own |
 | O | the photo camera |
 | Esc | the settings (the game waits while they're open). With the mouse locked to the view, the first Esc lets it go |
-| C · M · H | look ahead · the map · hide the keys |
+| C · M · H | look ahead · the map · show the keys |
+| Tab | hold: the other ships, to change ship in a fight (free flight) |
 
 ### Aiming, and the firing board
 
@@ -74,10 +75,12 @@ Lock on to a raider (hold the aim on her) and **T** picks what the guns aim at:
 | Her sails | Torn sails slow her and spoil her turning: she can't run or bring her guns round so fast |
 | Her crystals | Brings her down fastest (they break before the hull does), but the loot shatters: half pay |
 
-The **firing board** (bottom left) shows the four batteries round a plan of the ship, each with its guns and its
-reload, and the one facing where you look picked out. The line under the crosshair says whether that battery is ready,
-reloading or out of reach. The **target** panel (right) shows the raider you're locked on, how far off she is and what's
-left of her hull, sails and crystals. A mark by the crosshair says what your last shots hit, and for how much.
+The **firing board** (the brass dial, bottom right) is a plan of the ship with an arc for each of the four batteries. The
+arc fills as the battery reloads, its number is how many guns it has, and the one facing where you look is lit. Red dots on
+the rim are the raiders. The ring round the crosshair fills with the same reload, turns broken and red when a raider is out
+of reach, and the line under it says so in words. Gold corners close round the raider you're locked on, a small diamond
+shows where the guns lead her, and her name, how far off she is and what's left of her hull, sails and crystals are at the
+top of the screen. A mark by the crosshair says what your last shots hit, and for how much.
 
 ### Crystal power in flight
 
@@ -285,7 +288,8 @@ The ships' code is in `src/fleet/` (one measurements file each); the progress ru
 voyages in `src/game/voyage.js`; the garage in `src/game/garage.js`; the abilities in `src/game/abilities.js`; the sound
 in `src/game/sound.js`; the settings in `src/game/settings.js` and `settings-panel.js`; aiming and the firing board in
 `src/game/board.js`; the photo camera in `photo.js`; the guide in `guide.js`; Explore in `explore.js`; the trees in
-`ground.js`. What happens in a fight is announced in `events.js` for whichever of them wants to know.
+`ground.js`. What you read in flight is drawn in `hud.js`, and the icons, the little ships and the charts' skies in
+`icons.js`; the fonts and their licences are in `assets/fonts/`. What happens in a fight is announced in `events.js` for whichever of them wants to know.
 The map's tiles, and the ideas and much of the code for the sound, the settings, aiming at a part, the firing board,
 the photo camera, the guide, crystal power in flight, Explore and the trees, came from the version made with ChatGPT
 that Chris sent (`reference/gpt-version/README.md`).
