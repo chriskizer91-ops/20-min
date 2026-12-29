@@ -561,7 +561,7 @@ async function main() {
   // one step of the game: controls, flying, the raiders, the camera, the guns, the shots, the HUD
   function tick(dt) {
     // paused (the settings, the photo camera): nothing moves; the photo camera can still fly round
-    if (paused) { photo.frame(); if (photo.on) look(0); return; }
+    if (paused) { photo.frame(); if (photo.on) look(0); else land.update(camera, 0); return; }
     time += dt;
     const inp = held ?? input.read();
     if (atTitle()) { titleTick(dt); return; }
