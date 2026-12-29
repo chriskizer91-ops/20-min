@@ -103,7 +103,7 @@ async function main() {
     outfit();
     scene.add(ship.root);
     const r = R.length * 0.85;
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 8 });
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 400 - r * 1.6, far: 400 + r * 1.6 }); // the light stands 400 m off (light.js)
     sun.shadow.camera.updateProjectionMatrix();
     cam.dist = camDistFor(R);
     $('ship-name').textContent = R.name; $('ship-cls').textContent = `${R.cls} · ${R.length} m`;
@@ -518,8 +518,6 @@ async function main() {
     reward(gone);
     director.update(dt);
     look(dt);
-    art.M.canvas.userData.time.value = time;
-    art.M.gem.emissiveIntensity = 0.55 + Math.sin(time * 2.4) * 0.09;
     player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
     hud(dt, battery);
     board.update(); guide.update(dt); explore.update(dt);

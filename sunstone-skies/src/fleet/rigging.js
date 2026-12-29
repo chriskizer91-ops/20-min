@@ -8,10 +8,10 @@
 //   Racing canvas (a garage fitting) is a second set: pale silk with more battens and a fuller, rounder edge.
 //   The shrouds come down to deadeyes on the channels; stays run mast to mast and out to the bowsprit.
 import * as THREE from 'three';
-import { clamp, lerp, place, lathe, tube, box, toRect } from '../ship/kit.js';
+import { clamp, lerp, place, lathe, tube, box } from '../ship/kit.js';
+import { TILE } from './paint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const SAIL = { a: [493, 55], b: [72, 253], c: [495, 310] }; // the canvas's corners in the sail picture (mast top, yard tip, yard root)
 
 // Where a point on a sail lies in its own frame: p - C = α (B - C) + β (A - B); furled, it lies at C + α (B - C)
 function furlTo(A, B, C) {
@@ -21,8 +21,10 @@ function furlTo(A, B, C) {
 
 // One ribbed wing sail from the mast top A, out to the yard's tip B, back to its root C
 function wingSail(batch, A, B, C, o) {
-  const { n, uvOf, belly, battens, scallop, roach, trim, key, fit, rig, q } = o;
-  const ua = uvOf(SAIL.a), ub = uvOf(SAIL.b), uc = uvOf(SAIL.c);
+  const { n, belly, battens, scallop, roach, trim, key, fit, rig, q } = o;
+  // the cloth's own directions, along the yard and up from it, for its seams and the crest
+  const ux = B.clone().sub(C).normalize(), uy = A.clone().sub(C); uy.addScaledVector(ux, -uy.dot(ux)).normalize();
+  const heart = C.clone().multiplyScalar(0.36).addScaledVector(A, 0.32).addScaledVector(B, 0.32), size = 0.165 * Math.min(B.distanceTo(C), A.distanceTo(C) * 1.3);
   const nrm = new THREE.Vector3().crossVectors(B.clone().sub(A), C.clone().sub(A)).normalize();
   if (nrm.z < 0) nrm.negate();
   const nb = battens - 1;
@@ -33,7 +35,7 @@ function wingSail(batch, A, B, C, o) {
     const g = Math.pow(Math.max(0, 27 * Math.max(0, wa) * Math.max(0, wb) * Math.max(0, wc)), 0.8), pb = bulge(s) * Math.pow(r, 0.8);
     const off = belly * (0.7 * g + 0.4 * pb);
     const p = A.clone().multiplyScalar(wa).add(B.clone().multiplyScalar(wb)).add(C.clone().multiplyScalar(wc)).addScaledVector(nrm, off);
-    return { p, uv: [ua[0] * wa + ub[0] * wb + uc[0] * wc, ua[1] * wa + ub[1] * wb + uc[1] * wc], bil: Math.min(1, g * 0.6 + pb * 0.7) };
+    return { p, d: p.clone().sub(C), bil: Math.min(1, g * 0.6 + pb * 0.7) };
   };
   // rows from the root out to the edge, with extra rows framing the trim stripe so it stays crisp
   const rows = [];
@@ -41,10 +43,11 @@ function wingSail(batch, A, B, C, o) {
   if (trim) rows.push(...trim.flatMap(([a, b]) => [a - 0.004, a + 0.004, b - 0.004, b + 0.004]));
   rows.sort((a, b) => a - b);
   const R = rows.filter((x, i) => i === 0 || x - rows[i - 1] > 1e-4), cols = n * 2 + nb * 2;
-  const pos = [], uv = [], bil = [], col = [], idx = [];
+  const pos = [], uv = [], sail = [], crest = [], col = [], idx = [];
   for (let i = 0; i < R.length; i++) for (let j = 0; j <= cols; j++) {
     const pt = point(R[i], j / cols);
-    pos.push(pt.p.x, pt.p.y, pt.p.z); uv.push(...pt.uv); bil.push(pt.bil);
+    pos.push(pt.p.x, pt.p.y, pt.p.z); uv.push(pt.d.dot(ux) / TILE.canvas[0], pt.d.dot(uy) / TILE.canvas[1]); sail.push(pt.bil * belly * 1.6, (j / cols) * nb, R[i], 0);
+    const h = pt.p.sub(heart); crest.push(o.crest ? h.dot(ux) / size * Math.sign(-ux.x || 1) * -1 : 9, o.crest ? h.dot(uy) / size : 9);
     const inTrim = trim && trim.some(([a, b]) => R[i] > a && R[i] < b);
     col.push(...(inTrim ? o.trimColour : [1, 1, 1]));
   }
@@ -53,7 +56,7 @@ function wingSail(batch, A, B, C, o) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('billow', new THREE.Float32BufferAttribute(bil, 1));
+  g.setAttribute('sail', new THREE.Float32BufferAttribute(sail, 4)); g.setAttribute('crest', new THREE.Float32BufferAttribute(crest, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
   const furl = furlTo(A, B, C);
@@ -63,7 +66,7 @@ function wingSail(batch, A, B, C, o) {
   const radial = Math.max(3, q.tubeRad - 3);
   for (let k = 1; k < nb; k++) {
     const pts = []; for (let i = 0; i <= 6; i++) pts.push(point(0.04 + 0.96 * (i / 6), k / nb).p.addScaledVector(nrm, 0.02));
-    batch.add('wood', tube(pts, 0.028, radial, 2), null, { ...rig, furl, fit });
+    batch.add('spar', tube(pts, 0.028, radial, 2), null, { ...rig, furl, fit });
   }
   // the bolt rope along the trailing edge
   if (q.level === 'full') {
@@ -73,25 +76,22 @@ function wingSail(batch, A, B, C, o) {
 }
 
 // The canvas furled on its yard: a roll along the yard, thickest at the root, that grows as the sail is taken in
-function bundle(batch, root, tip, r, rig, fit, key, rect) {
-  const d = tip.clone().sub(root), len = d.length();
-  const g = lathe([[0.001, 0], [r * 0.7, 0.02 * len], [r, 0.12 * len], [r * 0.85, 0.5 * len], [r * 0.45, 0.85 * len], [0.001, 0.92 * len]], 7);
-  // it wears plain canvas from the middle of the sail picture
-  toRect(g, { u0: lerp(rect.u0, rect.u1, 0.55), u1: lerp(rect.u0, rect.u1, 0.75), v0: lerp(rect.v0, rect.v1, 0.45), v1: lerp(rect.v0, rect.v1, 0.6) });
-  const out = batch.add(key, g, place(root.clone().add(V(0, -r * 0.6, 0)), { dir: d }), { ...rig, furl: (p) => p, fit });
-  // collapse it onto its axis: the furl channel grows it back out
-  const P = out.attributes.position, F = out.attributes.rigF, dir = d.clone().normalize(), base = root.clone().add(V(0, -r * 0.6, 0)), p = V(0, 0, 0);
-  for (let i = 0; i < P.count; i++) {
-    p.fromBufferAttribute(P, i);
-    const a = base.clone().addScaledVector(dir, p.clone().sub(base).dot(dir));
-    F.setXYZ(i, p.x - a.x, p.y - a.y, p.z - a.z); P.setXYZ(i, a.x, a.y, a.z);
+function bundle(batch, root, tip, r, rig) {
+  const d = tip.clone().sub(root), len = d.length(), dir = d.clone().normalize(), base = root.clone().add(V(0, -r * 0.6, 0));
+  const prof = [[0.001, 0]]; for (let i = 0; i <= 10; i++) { const t = i / 10; prof.push([r * lerp(1, 0.42, t) * (i % 2 ? 0.80 : 1.06) * (i === 0 ? 0.75 : 1), (0.03 + 0.87 * t) * len]); } prof.push([0.001, 0.93 * len]); // nipped in where it's tied
+  const g = lathe(prof, 7).applyMatrix4(place(base, { dir: d })), P = g.attributes.position, U = g.attributes.uv, n = P.count, sail = new Float32Array(n * 4), to = [];
+  // it's built shrunk onto the yard; the furl channel grows it back out
+  for (let i = 0; i < n; i++) {
+    const p = V(P.getX(i), P.getY(i), P.getZ(i)), along = p.clone().sub(base).dot(dir), a = base.clone().addScaledVector(dir, along);
+    to.push(p); P.setXYZ(i, a.x, a.y, a.z); U.setXY(i, along / TILE.canvas[0], U.getX(i) * r * 6.28 / TILE.canvas[1]); sail.set([0, 0.5, 0.5, 1], i * 4);
   }
+  g.setAttribute('sail', new THREE.BufferAttribute(sail, 4));
+  batch.add('canvas', g, null, { ...rig, furl: (p, i) => to[i] });
 }
 
 export function masts(hull, batch, R, q, S, glows, feet, colours) {
-  const rect = S.rects.sail, seg = Math.max(6, q.latheSeg), rs = R.railScale, k = R.kit;
-  const sailUV = (pt) => { const [x, y] = pt; return [lerp(rect.u0, rect.u1, x / rect.w), 1 - lerp(rect.v0, rect.v1, y / rect.h)]; };
-  const ropes = [], rr = 0.02 + R.length * 0.0004;
+  const seg = Math.max(6, q.latheSeg), rs = R.railScale, k = R.kit;
+  const ropes = [], rr = 0.030 * Math.pow(k, 0.8);
   const ropeTo = (a, b, rig) => ropes.push({ a, b, rig });
   R.masts.forEach((M, mi) => {
     // two tiers of sails: a lower mast, a fighting top and a topmast. One tier: a single pole with crosstrees at its head
@@ -100,14 +100,14 @@ export function masts(hull, batch, R, q, S, glows, feet, colours) {
     const mx = (y) => (!two ? lerp(r0, r0 * 0.45, (y - y0) / H) : y - y0 < top ? lerp(r0, r0 * 0.78, (y - y0) / top) : lerp(r0 * 0.62, r0 * 0.4, (y - y0 - top) / (H - top)));
     const truck = H + (M.nest ? 1.6 * k : 0.4 * k);
     if (two) {
-      batch.add('wood', lathe([[r0, 0], [r0 * 0.9, top * 0.5], [r0 * 0.78, top + 0.5 * k]], seg), place([0, y0, M.z]));
-      batch.add('wood', lathe([[r0 * 0.62, 0], [r0 * 0.5, (H - top) * 0.6], [r0 * 0.4, H - top + 0.3 * k], [r0 * 0.25, truck - top]], seg), place([0, y0 + top - 0.6 * k, M.z + r0 * 0.05]));
-    } else batch.add('wood', lathe([[r0, 0], [r0 * 0.8, H * 0.5], [r0 * 0.45, H], [r0 * 0.3, truck]], seg), place([0, y0, M.z]));
+      batch.add('spar', lathe([[r0, 0], [r0 * 0.9, top * 0.5], [r0 * 0.78, top + 0.5 * k]], seg), place([0, y0, M.z]));
+      batch.add('spar', lathe([[r0 * 0.62, 0], [r0 * 0.5, (H - top) * 0.6], [r0 * 0.4, H - top + 0.3 * k], [r0 * 0.25, truck - top]], seg), place([0, y0 + top - 0.6 * k, M.z + r0 * 0.05]));
+    } else batch.add('spar', lathe([[r0, 0], [r0 * 0.8, H * 0.5], [r0 * 0.45, H], [r0 * 0.3, truck]], seg), place([0, y0, M.z]));
     batch.add('brass', lathe([[r0 * 1.9, 0], [r0 * 1.9, 0.08 * k], [r0 * 1.45, 0.16 * k], [r0 * 1.15, 0.3 * k], [r0 * 1.1, 0.42 * k]], seg), place([0, y0, M.z]));
     const bands = q.level === 'far' ? 0 : q.level === 'full' ? Math.max(3, Math.round(H / (1.0 * Math.max(0.6, k)))) : 3;
-    for (let i = 1; i < bands; i++) { const y = y0 + (i / bands) * H; if (!two || Math.abs(y - y0 - top) > 0.4 * k) batch.add('brass', S.ring(mx(y), (0.035 + R.length * 0.0008) * Math.max(0.6, k)), place([0, y, M.z])); }
+    for (let i = 1; i < bands; i++) { const y = y0 + (i / bands) * H; if (!two || Math.abs(y - y0 - top) > 0.4 * k) batch.add(i % 3 ? 'iron' : 'brass', S.ring(mx(y), (0.035 + R.length * 0.0008) * Math.max(0.6, k)), place([0, y, M.z])); }
     batch.add('brass', lathe([[r0 * 0.4, 0], [r0 * 0.5, 0.1 * k], [r0 * 0.3, 0.22 * k], [r0 * 0.4, 0.36 * k], [r0 * 0.2, 0.5 * k], [0.001, 0.82 * k]], seg), place([0, y0 + truck, M.z]));
-    pennant(batch, V(0, y0 + truck - 0.05 * k, M.z), H * 0.45, H * 0.05, q.level === 'full' ? 22 : q.level === 'middle' ? 6 : 2, colours.pennant);
+    pennant(batch, V(0, y0 + truck - 0.05 * k, M.z), H * 0.5, H * 0.055, q.level === 'full' ? 30 : q.level === 'middle' ? 6 : 2, colours.pennant);
     const yT = y0 + top, tr = r0 * (two ? 5.2 : 3.2);
     if (q.level !== 'far' && two) {
       // the fighting top: a round platform on trestle-trees, with a rail; the mast cap above it
@@ -135,7 +135,7 @@ export function masts(hull, batch, R, q, S, glows, feet, colours) {
       batch.add('wood', lathe([[nr * 0.86, 0], [nr, 0.12 * k], [nr * 1.04, 0.45 * k], [nr, 0.75 * k], [nr * 0.94, 0.8 * k]], Math.max(10, seg)), place([0, yn, M.z]));
       batch.add('deck', new THREE.CircleGeometry(nr * 0.86, Math.max(10, seg)).rotateX(-Math.PI / 2), place([0, yn + 0.02 * k, M.z]));
       for (const y of [0.1, 0.72]) batch.add('brass', S.ring(lerp(nr * 0.98, nr, y), 0.035 * k), place([0, yn + y * k, M.z]));
-      glows.push({ p: V(0, yn + 1.0 * k, M.z), size: 1.6 * k, color: 0xffb860, chan: 0, flicker: true });
+      glows.push({ p: V(0, yn + 1.0 * k, M.z), size: 1.6 * k, color: 'lamp', chan: 0, flicker: true });
     }
     // the yards and their wing sails, each pair a working part
     M.tiers.forEach((Ti, ti) => {
@@ -145,21 +145,21 @@ export function masts(hull, batch, R, q, S, glows, feet, colours) {
         const rig = { ch: batch.ch(`yard:${mi}:${ti}:${side > 0 ? 'port' : 'starboard'}`), pivot: V(0, yr, M.z), axis: V(0, side, 0) };
         const root = V(side * mx(yr), yr, M.z), tip = V(side * Ti.span, yr + Ti.rise, M.z - Ti.sweep);
         const yd = tip.clone().sub(root), len = yd.length(), dir = yd.clone().normalize();
-        batch.add('wood', lathe([[0.085 * rs, 0], [0.06 * rs, len * 0.6], [0.048 * rs, len]], Math.max(5, seg >> 1)), place(root, { dir: yd }), rig);
+        batch.add('spar', lathe([[0.085 * rs, 0], [0.06 * rs, len * 0.6], [0.048 * rs, len]], Math.max(5, seg >> 1)), place(root, { dir: yd }), rig);
         if (q.level !== 'far') {
           batch.add('brass', lathe([[0.065, 0], [0.08, 0.05], [0.065, 0.12], [0.04, 0.16], [0.001, 0.42]].map(([a, b]) => [a * rs, b * rs]), Math.max(5, seg >> 1)), place(tip, { dir: yd }), rig);
           batch.add('brass', S.ring(0.07 * rs, 0.03 * k), place(root.clone().lerp(tip, 0.5), { dir: yd }), rig);
           // a sunstone at the yard's tip, glowing with the sails' share of the crystal power
           batch.add('crystal', lathe([[0.001, -0.12 * k], [0.07 * k, 0], [0.001, 0.2 * k]], 5), place(tip.clone().addScaledVector(dir, 0.5 * rs), { dir: yd }), rig);
         }
-        glows.push({ p: tip.clone().addScaledVector(dir, 0.55 * rs), size: 0.9 * k, color: 0xffb04a, chan: 7, rig });
+        glows.push({ p: tip.clone().addScaledVector(dir, 0.55 * rs), size: 0.9 * k, color: 'gem', chan: 7, rig });
         if (q.level === 'full') batch.add('dark', box(0.12 * k, 0.2 * k, 0.1 * k), place(tip.clone().add(V(0, -0.14 * k, 0))), rig); // a block for the sheet
         const yA = ti === M.tiers.length - 1 ? y0 + H * 0.95 : yT - 0.12 * k;
         const A = V(side * mx(yA), yA, M.z), Bp = root.clone().lerp(tip, 0.96), Cp = root.clone().lerp(tip, 0.035).add(V(0, 0.05 * k, 0));
-        const common = { uvOf: sailUV, q, rig, trimColour: colours.trim }, nb = R.battens ?? 5;
+        const common = { q, rig, trimColour: colours.trim.map((v, i) => v / colours.cloth[i]), crest: ti === 0 }, nb = R.battens ?? 5;
         wingSail(batch, A, Bp, Cp, { ...common, n: q.sailDiv, belly: 0.1 * len, battens: nb, scallop: 0.07, roach: 0, trim: [[0.86, 0.92]], key: 'canvas', fit: 'canvas' });
-        if (q.level === 'full') wingSail(batch, A, Bp, Cp, { ...common, n: q.sailDiv, belly: 0.08 * len, battens: nb + 2, scallop: 0.025, roach: 0.1, trim: [[0.8, 0.83], [0.87, 0.9]], key: 'silk', fit: 'racing', trimColour: [0.92, 0.7, 0.28] });
-        if (q.level !== 'far') bundle(batch, Cp.clone().add(V(0, -0.02 * k, 0)), Bp, 0.17 * rs + 0.04 * k, rig, null, 'canvas', rect);
+        if (q.level === 'full') wingSail(batch, A, Bp, Cp, { ...common, n: q.sailDiv, belly: 0.08 * len, battens: nb + 2, scallop: 0.025, roach: 0.1, trim: [[0.8, 0.83], [0.87, 0.9]], key: 'silk', fit: 'racing', trimColour: colours.silkTrim.map((v, i) => v / colours.silk[i]) });
+        if (q.level !== 'far') bundle(batch, Cp.clone().add(V(0, -0.02 * k, 0)), Bp, 0.17 * rs + 0.04 * k, rig);
         ropeTo(A.clone(), tip.clone().add(V(0, 0.05 * k, 0)), rig);
         // the sheet, from the yard's tip down to the rail: it bends as the yard swings
         const zr = clamp(tip.z - 0.6 * k, hull.zs + 0.3 * k, hull.zb - 0.3 * k), end = V(side * (hull.deckHalf(zr) - 0.05 * k), hull.deckY(zr) + R.rail.h, zr);
@@ -211,34 +211,32 @@ export function masts(hull, batch, R, q, S, glows, feet, colours) {
   }
 }
 
-// A pennant: a long tapering streamer from the mast top, flying aft: the hoist in one colour, the fly in another
+// A pennant: a long swallow-tailed streamer from the mast top, flying aft: the hoist in one colour, the fly in another
 function pennant(batch, top, len, wid, n, [hoist, fly]) {
-  const pos = [], col = [], bil = [], idx = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, w = wid * (1 - t * 0.92);
-    for (const s of [0.5, -0.5]) { pos.push(top.x, top.y - wid * 0.5 + s * w, top.z - t * len); col.push(...(t < 0.12 ? hoist : fly)); bil.push(t); }
+  const pos = [], nor = [], uv = [], col = [], sail = [], idx = [], across = n > 8 ? 4 : 2;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= across; j++) {
+    const t = i / n, v = j / across - 0.5, w = wid * (1.15 - t * 0.75), fork = 1 - 0.16 * (1 - Math.abs(v) * 2) * t; // the fly's middle is cut back
+    pos.push(top.x, top.y - wid * 0.6 + v * w, top.z - t * fork * len); nor.push(1, 0, 0); uv.push(t * len / TILE.canvas[0], v * w / TILE.canvas[1]);
+    col.push(...(t < 0.13 || (t > 0.17 && t < 0.19) ? hoist : fly)); sail.push(len, 0.5, t, 2);
   }
-  for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('billow', new THREE.Float32BufferAttribute(bil, 1));
-  g.setIndex(idx); g.computeVertexNormals();
+  for (let i = 0; i < n; i++) for (let j = 0; j < across; j++) { const a = i * (across + 1) + j, b = a + across + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(), F = (k, a, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
+  F('position', pos, 3); F('normal', nor, 3); F('uv', uv, 2); F('color', col, 3); F('sail', sail, 4); g.setIndex(idx);
   batch.add('flag', g);
 }
 
 // The bowsprit and jib-boom out over the ram, with a dolphin striker below and its stays
 export function bowsprit(hull, batch, R, q, S, glows) {
   const B = R.bowsprit, a = V(...B.from), b = V(...B.to), d = b.clone().sub(a), seg = Math.max(6, q.latheSeg);
-  batch.add('wood', lathe([[B.r, 0], [B.r * 0.85, d.length() * 0.6], [B.r * 0.55, d.length()]], Math.max(6, seg >> 1)), place(a, { dir: d }));
+  batch.add('spar', lathe([[B.r, 0], [B.r * 0.85, d.length() * 0.6], [B.r * 0.55, d.length()]], Math.max(6, seg >> 1)), place(a, { dir: d }));
   const k = R.kit;
   for (const t of [0.12, 0.35, 0.58, 0.8]) batch.add('brass', S.ring(lerp(B.r, B.r * 0.55, t) * 1.02, 0.035 * k), place(a.clone().lerp(b, t), { dir: d }));
   batch.add('brass', lathe([[B.r * 0.6, 0], [B.r * 0.8, 0.08 * k], [B.r * 0.5, 0.2 * k], [0.001, 0.7 * k]], Math.max(6, seg >> 1)), place(b, { dir: d }));
-  glows.push({ p: b.clone().add(d.clone().normalize().multiplyScalar(0.4 * k)), size: 0.7 * k, color: 0xffc070, chan: 0 });
+  glows.push({ p: b.clone().add(d.clone().normalize().multiplyScalar(0.4 * k)), size: 0.7 * k, color: 'lamp', chan: 0 });
   if (q.level === 'far') return;
   const sp = a.clone().lerp(b, 0.55), down = sp.clone().add(V(0, -1.7 * k, 0.2 * k));
-  batch.add('wood', lathe([[0.07 * k, 0], [0.05 * k, 1.7 * k]], 6), place(sp, { dir: down.clone().sub(sp) }));
-  const rr = 0.02 + R.length * 0.0004;
+  batch.add('spar', lathe([[0.07 * k, 0], [0.05 * k, 1.7 * k]], 6), place(sp, { dir: down.clone().sub(sp) }));
+  const rr = 0.030 * Math.pow(k, 0.8);
   for (const [p0, p1] of [[b, down], [down, V(0, hull.deckY(hull.zb) - 0.6 * k, hull.zb - 0.2 * k)]]) batch.add('rope', tube([p0, p0.clone().lerp(p1, 0.5).add(V(0, -0.05, 0)), p1], rr, Math.max(3, q.ropeRad), 2, false, 0.5), null);
   const zg = hull.zb - 1.5 * k;
   for (const s of [1, -1]) batch.add('rope', tube([a.clone().lerp(b, 0.45), V(s * hull.deckHalf(zg) * 0.9, hull.deckY(zg) + 0.2 * k, zg)], rr, Math.max(3, q.ropeRad), 2, false, 0.5), null);

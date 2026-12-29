@@ -10,16 +10,20 @@
 //   control.damage     0..1 for hull, sails and crystals: scorched and holed planks, torn sails, crystals going dark
 //   fit({...})         the garage's fittings: armour, racing canvas, long-focus guns, high-angle mounts, crystal cage
 import * as THREE from 'three';
-import { LEVELS, shipMotion } from '../ship/build.js';
+import { LEVELS } from '../ship/build.js';
 import { commonShapes, bow } from '../ship/parts.js';
 import { clamp, lerp, smooth, triangles, lathe } from '../ship/kit.js';
 import { RigBatch, rigState, CHANNELS } from './rig.js';
 import { COLOURS } from './materials.js';
+import { bakeLight } from './bake.js';
+import { ownShadow } from './shadow.js';
+import { crew } from './crew.js';
+import { glowGeometry, glowPoints, emberGeometry, emberPoints, GLOW_CH } from './glows.js';
 import { makeHull, buildHull, brass, channels, stern, quarterGalleries, windows, vents, armour, strakesOf } from './hull.js';
 import { guns } from './guns.js';
 import { furnaces, conduits } from './crystals.js';
 import { masts, bowsprit } from './rigging.js';
-import { deck, rails, boats, bowWork, lanterns, fins, rudder, bigWork } from './fittings.js';
+import { ramWork, deck, rails, boats, bowWork, lanterns, fins, rudder, bigWork } from './fittings.js';
 
 // The levelled-up ships are drawn finer than the game's old ones: full detail is about twice their budget, since only the
 // ship you fly (or one right alongside) is ever drawn at full
@@ -37,95 +41,18 @@ function detailFor(level, R) {
   return q;
 }
 
+let count = 0;
 export const FITTINGS = ['armour', 'racing', 'storm', 'longFocus', 'highAngle', 'heavyShot', 'cage', 'vents'];
 export const NO_FIT = Object.fromEntries(FITTINGS.map((f) => [f, false]));
-
-// ---------- the glows: soft points for every crystal, lantern, window, gun and vent, each on a channel ----------
-const GLOW_CH = 48;
-function glowGeometry(glows) {
-  const pos = [], col = [], size = [], kind = [], chan = [], tag = [], rig = [], rp = [], ra = [];
-  const c = new THREE.Color();
-  for (const g of glows) {
-    pos.push(g.p.x, g.p.y, g.p.z); c.set(g.color); col.push(c.r, c.g, c.b); size.push(g.size);
-    kind.push(g.pulse ? 1 : g.flicker ? 2 : 0); chan.push(g.chan ?? 0); tag.push(g.tag ?? 0);
-    rig.push(g.rig?.ch ?? 0); rp.push(...(g.rig ? g.rig.pivot.toArray() : [0, 0, 0])); ra.push(...(g.rig ? g.rig.axis.toArray() : [0, 1, 0]));
-  }
-  const geo = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n);
-  geo.setAttribute('position', F(pos, 3)); geo.setAttribute('color', F(col, 3)); geo.setAttribute('size', F(size, 1)); geo.setAttribute('kind', F(kind, 1));
-  geo.setAttribute('chan', F(chan, 1)); geo.setAttribute('tag', F(tag, 1)); geo.setAttribute('rig', F(rig, 1)); geo.setAttribute('rigP', F(rp, 3)); geo.setAttribute('rigA', F(ra, 3));
-  return geo;
-}
-function glowPoints(geo, U) {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uScale: { value: 400 }, uCrystal: U.uCrystal, uRig: U.uRig, uGlowK: { value: new Array(GLOW_CH).fill(1) } },
-    vertexShader: `attribute float size; attribute float kind; attribute float chan; attribute float tag; attribute float rig; attribute vec3 rigP; attribute vec3 rigA;
-      varying vec3 vCol; varying float vA; uniform float uTime; uniform float uScale; uniform float uCrystal; uniform float uGlowK[${GLOW_CH}]; uniform vec3 uRig[${CHANNELS}];
-      vec3 rigRot(vec3 v, vec3 a, float t) { float c = cos(t), s = sin(t); return v * c + cross(a, v) * s + a * dot(a, v) * (1.0 - c); }
-      void main() {
-        vec3 p = position; vec3 rs = uRig[int(rig + 0.5)];
-        if (rig > 0.5) p = rigP + rigRot(p - rigP, rigA, rs.x) + rigA * rs.y;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        float ph = position.x * 3.1 + position.z * 1.7;
-        float k = kind > 1.5 ? 0.88 + 0.08 * sin(uTime * 13.0 + ph) + 0.05 * sin(uTime * 7.3 + ph) : kind > 0.5 ? 0.86 + 0.14 * sin(uTime * 2.4 + ph) : 1.0;
-        k *= uGlowK[int(chan + 0.5)];
-        if (chan > 0.5 && chan < 1.5) k *= 1.0 - step(uCrystal, tag);
-        vCol = color; vA = min(k, 1.6);
-        gl_PointSize = k < 0.01 ? 0.0 : min(size * min(k, 1.3) * uScale / -mv.z, 360.0);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `varying vec3 vCol; varying float vA;
-      void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; float a = pow(max(0.0, 1.0 - r), 2.2) * 0.85 * vA;
-        if (a < 0.003) discard; gl_FragColor = vec4(vCol * a, a); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false; pts.renderOrder = 2; pts.layers.set(1);
-  return pts;
-}
-
-// Embers drifting up off every crystal; a dead crystal gives none
-function emberGeometry(embers, per) {
-  const pos = [], seed = [], spread = [], tag = [];
-  embers.forEach((e, i) => { for (let k = 0; k < per; k++) { pos.push(e.p.x, e.p.y, e.p.z); seed.push(i * 13.7 + k * 1.618); spread.push(e.r, e.h); tag.push(e.tag ?? 0); } });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
-  geo.setAttribute('spread', new THREE.Float32BufferAttribute(spread, 2));
-  geo.setAttribute('tag', new THREE.Float32BufferAttribute(tag, 1));
-  return geo;
-}
-function emberPoints(geo, U) {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uScale: { value: 400 }, uCrystal: U.uCrystal },
-    vertexShader: `attribute float seed; attribute vec2 spread; attribute float tag; uniform float uTime; uniform float uScale; uniform float uCrystal; varying float vA; varying float vHot;
-      float h1(float n) { return fract(sin(n) * 43758.5453); }
-      void main() {
-        float life = fract(uTime * (0.22 + 0.12 * h1(seed)) + h1(seed * 1.3));
-        float a = h1(seed * 2.1) * 6.2831 + uTime * (0.6 + h1(seed) * 0.8);
-        vec3 p = position + vec3(cos(a) * spread.x * (0.3 + life * 0.9), life * spread.y * 1.6, sin(a) * spread.x * (0.3 + life * 0.9));
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vA = smoothstep(0.0, 0.12, life) * (1.0 - life) * (1.0 - step(uCrystal, tag)); vHot = 1.0 - life;
-        gl_PointSize = (0.05 + 0.06 * h1(seed * 3.3)) * spread.y * uScale / -mv.z;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `varying float vA; varying float vHot;
-      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r), 1.5) * vA;
-        if (a < 0.01) discard; gl_FragColor = vec4(mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.9, 0.55), vHot) * a, a); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false; pts.renderOrder = 3; pts.layers.set(1);
-  return pts;
-}
 
 // The model: every piece of one ship at one level of detail, in one set of colours. It's built once and shared by
 // every ship drawn from it (the Captain's, or each raider's), each with its own materials, damage and working parts.
 export function fleetModel(R, level, fart, colours = COLOURS.captain) {
   const q = detailFor(level, R);
   R.kit ??= 1;
-  // the paint's tiles; the big ships' planks and plates are drawn a little larger (fleetTile), as on the game's own
-  const ts = R.fleetTile ?? 1;
-  R.tiles = { planks: [4.67 * ts, 0.81 * ts], plates: [9.6 * ts, 2.1 * ts], deck: [2.65 * ts, 0.72 * ts], band: [4.93, 0.61] };
+  // how large the planks and boards are: in step with everything else aboard, smaller on a small ship
+  const ts = clamp(Math.pow(R.kit, 0.8), 0.55, 1.4), T = (n) => fart.tiles[n].map((v) => v * ts);
+  R.tiles = { planks: T('planks'), plates: T('plates'), deck: T('deck'), band: T('band') };
   R.railScale = clamp(R.length / 25, 0.55, 1.2);
   // rings get more sides the bigger they are, so the crowns' halos and the tops' rims stay round
   const S = { ...commonShapes(q), rects: fart.rects,
@@ -133,7 +60,7 @@ export function fleetModel(R, level, fart, colours = COLOURS.captain) {
     clamp: (r, w) => lathe([[r, -w], [r + w, 0], [r, w]], 8),
     ring: (r, w) => lathe([[r, -w], [r + w * 0.8, -w * 0.5], [r + w, 0], [r + w * 0.8, w * 0.5], [r, w]], Math.max(q.latheSeg, Math.round(r * q.latheSeg * (r > 0.6 ? 1.4 : 0)))) };
   const hull = makeHull(R);
-  const batch = new RigBatch({ still: level === 'far' }), glows = [], lights = [], embers = [];
+  const batch = new RigBatch({ still: level === 'far', surfaces: fart.surfaces(colours, ts) }), glows = [], lights = [], embers = [];
   buildHull(hull, batch, q);
   brass(hull, batch, R, q, S);
   const feet = channels(hull, batch, R, q, S);
@@ -145,7 +72,8 @@ export function fleetModel(R, level, fart, colours = COLOURS.captain) {
   conduits(hull, batch, R, q, S, furn);
   masts(hull, batch, R, q, S, glows, feet, colours);
   if (R.bowsprit) bowsprit(hull, batch, R, q, S, glows);
-  bow(hull, batch, { ...R, bowsprit: null }, q, S, glows);
+  bow(hull, { add: (key, g, m, o) => batch.add(key === 'brass' && g !== S.rivet ? 'bronze' : key, g, m, o) }, { ...R, bowsprit: null }, q, S, glows); // the ram is dark bronze, its rivets brass
+  ramWork(batch, R, q, S);
   bowWork(hull, batch, R, q, S);
   bigWork(hull, batch, R, q, S, glows);
   fins(hull, batch, R, q, S);
@@ -156,14 +84,16 @@ export function fleetModel(R, level, fart, colours = COLOURS.captain) {
   boats(hull, batch, R, q, S);
   vents(hull, batch, R, q, glows);
   armour(hull, batch, R, q, S);
+  crew(hull, batch, R, q, colours);
 
-  return { R, level, q, hull, colours, parts: batch.build(), names: batch.names, glows: glowGeometry(glows), embers: level === 'far' ? null : emberGeometry(embers, level === 'full' ? 14 : 5), lights };
+  const parts = batch.build((groups) => bakeLight(groups, { length: R.length, glows, lights, level }));
+  return { R, level, q, hull, colours, parts, names: batch.names, points: batch.points(), glows: glowGeometry(glows, colours), embers: level === 'far' ? null : emberGeometry(embers, level === 'full' ? 14 : 5) };
 }
 
 // One ship from a model: its own materials (so its own damage and power), its own working parts. motion: false
 // leaves the swaying to whoever holds it (a raider's own ship wrapper)
 export function fleetShip(model, fart, { fits, motion = true } = {}) {
-  const { R, level, q, hull, lights } = model;
+  const { R, level, q, hull } = model;
   const inst = fart.instance(model.colours);
   const [s1, s2] = strakesOf(R);
   inst.U.uStrake.value.set(s1?.[0] ?? 0, s1?.[1] ?? 0, s1 ? 1 : 0, 0);
@@ -173,12 +103,9 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
   const body = new THREE.Group(); root.add(body);
   const meshes = [];
   for (const part of model.parts) {
-    const mat = inst.get(part.key, part.moving), g = part.geometry;
-    // a material coloured per vertex needs colours on every piece: plain white where none were given
-    if (mat.vertexColors && !g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.name = part.key; mesh.castShadow = true; mesh.receiveShadow = true;
-    if (part.moving) mesh.customDepthMaterial = inst.depth(part.key);
+    const mesh = new THREE.Mesh(part.geometry, inst.get(part.key, part.moving));
+    mesh.name = part.key; mesh.castShadow = motion; mesh.receiveShadow = motion; // others throw their own shadow (below)
+    if (motion) mesh.customDepthMaterial = inst.depth(part.key, part.moving);
     mesh.userData = { fit: part.fit, moving: part.moving, triangles: triangles(part.geometry) };
     if (part.moving) mesh.frustumCulled = false; // it moves out of its rest-pose bounds
     body.add(mesh); meshes.push(mesh);
@@ -186,9 +113,10 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
   const glow = glowPoints(model.glows, U); glow.name = 'glow'; body.add(glow);
   const sparks = model.embers ? emberPoints(model.embers, U) : null;
   if (sparks) { sparks.name = 'embers'; body.add(sparks); }
-  const lamps = [];
-  if (q.lights) for (const L of lights) { const pl = new THREE.PointLight(0xffa64d, L.power * 6, 5 + R.length * 0.25, 2); pl.position.copy(L.p); body.add(pl); lamps.push(pl); }
-  const bounds = new THREE.Box3().setFromObject(body);
+  const bounds = new THREE.Box3(); for (const m of meshes) { m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); bounds.union(m.geometry.boundingBox); }
+  if (!motion) { const shade = ownShadow(body, meshes, (m) => inst.ownDepth(m.name, m.userData.moving), bounds, U); meshes[0].frustumCulled = false; meshes[0].onBeforeRender = (renderer) => shade(renderer); }
+  // the named pieces' points, never drawn: where a shot lands goes by them (game/damage.js)
+  for (const z of model.points) { const p = new THREE.Mesh(z.geometry); p.name = z.name; p.visible = false; body.add(p); }
 
   // ---------- the working parts ----------
   const rig = rigState(model.names);
@@ -209,8 +137,7 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
       m.visible = !F ? true : F === 'armour' ? fitted.armour : F === 'canvas' ? !fitted.racing || q.level !== 'full' : F === 'racing' ? fitted.racing
         : F === 'cage' ? fitted.cage : F === 'mount-hi' ? fitted.highAngle : F.startsWith('guns-') ? F === `guns-${kind}-${mount}` : true;
     }
-    // storm canvas: heavier, greyer sailcloth
-    for (const rig of [false, true]) { const mat = inst.get('canvas', rig); mat.color.set(fitted.storm ? 0xbdb2a2 : inst.colours.sails); mat.emissive.set(fitted.storm ? 0x4a3e32 : inst.colours.sailGlow); }
+    inst.storm(fitted.storm);
     stats.triangles = meshes.reduce((n, m) => n + (m.visible ? m.userData.triangles : 0), 0);
     stats.drawCalls = meshes.filter((m) => m.visible).length + 1 + (sparks ? 1 : 0);
     return fitted;
@@ -221,15 +148,24 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
 
   function fire(battery) { if (battery in now.kick) now.kick[battery] = 1; }
 
-  const move = motion ? shipMotion(R, body, []) : ((t) => (dt) => (t += dt))(Math.random() * 10);
+  // how she rides the air: a slow heave, easing over into a turn like something heavy, nose up in a climb. A raider's
+  // ship is swayed by whoever holds it (raiders.js)
+  let clock = (count++ * 3.7) % 11, bank = 0, nose = 0;
+  function ride(dt, turn, climb, calm) {
+    clock += dt; if (!motion) return clock;
+    const t = clock, sway = (calm ? 0.45 : 1) * clamp(Math.pow(20 / R.length, 0.35), 0.7, 1.5), slow = clamp(Math.pow(20 / R.length, 0.25), 0.75, 1.3); bank += (turn - bank) * (1 - Math.exp(-dt * 2.2)); nose += (climb - nose) * (1 - Math.exp(-dt * 2.5));
+    body.position.y = (Math.sin(t * 0.9 * slow) * 0.12 + Math.sin(t * 0.47 * slow) * 0.08) * sway * R.railScale;
+    body.rotation.z = (Math.sin(t * 0.6 * slow) * 0.013 + Math.sin(t * 0.37 * slow + 1) * 0.008) * sway + bank * 0.19; // a right turn (turn > 0) leans her to starboard
+    body.rotation.x = Math.sin(t * 0.73 * slow) * 0.009 * sway - nose * 0.07; body.rotation.y = Math.sin(t * 0.31 * slow) * 0.006 * sway;
+    return t;
+  }
   const K = glow.material.uniforms.uGlowK.value;
   function update(dt, opts = {}) {
-    const t = move(dt, opts);
-    U.uTime.value = t;
     const c = control;
     if (opts.turn != null) c.turn = opts.turn;
     if (opts.climb != null) c.climb = opts.climb;
     if (opts.sail != null) c.sail = opts.sail;
+    const t = ride(dt, c.turn, c.climb, opts.calm); U.uTime.value = t;
     const ease = (a, b, rate) => a + (b - a) * (1 - Math.exp(-dt * rate));
     // sails: the wings fold back and the canvas furls as sail is taken in, the upper tier first
     now.fold = ease(now.fold, lerp(1.1, 0, smooth(0.0, 0.62, c.sail)), 1.6);
@@ -268,9 +204,10 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
     }
     K[6] = (0.15 + c.power.lift * 1.7 * total * (1 + Math.max(0, now.climb) * 0.6)) * Math.min(1, alive * 4) * (fitted.vents ? 1.8 : 1);
     K[7] = (0.15 + c.power.sails * 1.6 * total) * Math.min(1, alive * 4);
+    // the wind in the sails: fuller with more sail set, hard and shivering in a turn
+    { const w = U.uWind.value, hard = Math.abs(c.turn); w.set(ease(w.x, 0.45 + 0.6 * c.sail - hard * 0.12, 1.5), ease(w.y, 0.35 + 0.35 * c.sail + hard * 0.9, 2), ease(w.z, clamp(0.12 + 0.88 * c.sail, 0, 1), 0.8), c.turn); }
     U.uPow.value.set(c.power.sails * total, c.power.guns * total, c.power.lift * total);
     U.uHullDmg.value = c.damage.hull; U.uSailDmg.value = c.damage.sails; U.uCrystal.value = 1 - c.damage.crystals;
-    for (const [i, pl] of lamps.entries()) pl.intensity = (0.88 + Math.sin(t * 2.4 + i) * 0.12) * lights[i].power * 6 * Math.max(0.1, alive);
     for (let i = 0; i < CHANNELS; i++) U.uRig.value[i].copy(rig.state[i]);
     if (sparks) sparks.material.uniforms.uScale.value = glow.material.uniforms.uScale.value;
     return t;

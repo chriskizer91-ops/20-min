@@ -113,5 +113,5 @@ export async function loadShipArt(renderer) {
       '#include <begin_vertex>\ntransformed.x += billow * (sin(uTime * 5.5 - billow * 9.0) * 0.32 + sin(uTime * 3.1 - billow * 5.0) * 0.12);\ntransformed.y -= billow * billow * 0.35;');
   };
   M.flag.customProgramCacheKey = () => 'pennant';
-  return { T, M, rects: partsInfo.rects };
+  return { T, M, rects: partsInfo.rects, renderer };
 }
