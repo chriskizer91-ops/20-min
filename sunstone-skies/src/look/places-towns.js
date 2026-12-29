@@ -69,7 +69,6 @@ export function layTown(T) {
   // the town's great pieces, in one shape, measured from the middle of the square
   const b = mason(), y0 = Math.max(bog ? 1 : 0, heightAt(cx, cz)), glows = [], extra = { boats: [] }; let top = 30;
   if (T.hall) { const k = T.hall, [hx, hz] = T.hallAt ?? [cx, cz]; b.push(hx - cx, heightAt(hx, hz) - y0, hz - cz, T.hallYaw ?? a0).push(0, 0, 0); hall(b, S, k, { sand: T.style === 'sand' }); b.pop().pop(); top = 66 * k; const hy = T.hallYaw ?? a0, out = T.style === 'sand' ? 0 : 16 * k; glows.push([hx - cx + Math.sin(hy) * out, heightAt(hx, hz) - y0 + (T.style === 'sand' ? 22 : 25) * k, hz - cz + Math.cos(hy) * out, 0xffa850, 24, 0.5]); yards.push([hx, hz, 24 * k, 0, 30, 30]); }
-  if (T.well !== false && T.plots !== 'camp') { b.push(square * 0.55, heightAt(cx + square * 0.55, cz) - y0, 0); b.dye(S.foot).lathe([[2.6, -4], [2.4, 1.1], [1.8, 1.1], [1.7, -0.5]], 10); b.pop(); }
   if (T.walls) {
     const n = T.walls, pts = []; for (let i = 0; i < n; i++) { const a = i / n * TAU + a0; let q = R + 16; while (q > R * 0.5 && (wet(cx + Math.sin(a) * q, cz + Math.cos(a) * q) || slope(cx + Math.sin(a) * q, cz + Math.cos(a) * q) > 0.95)) q -= 8; const x = Math.sin(a) * q, z = Math.cos(a) * q; pts.push([x, heightAt(cx + x, cz + z) - y0, z]); }
     townWalls(b, S, pts, [0, Math.floor(n / 3), Math.floor(2 * n / 3)], T.wallH ?? 11);

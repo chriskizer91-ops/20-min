@@ -60,18 +60,19 @@ function portraits(renderer) {
 }
 
 // ---------- the material ----------
-const FULL = 620, FAR = 4000; // metres: every tree is there up to FULL; the last ones go at FAR
+// Ships fly at least 100 m up and the camera is above them, so no tree is seen from nearer than about 60 m.
+const FULL = 1250, FAR = 4600, THIN = 2.2, SHADOWS = 1700; // metres: every tree is there up to FULL, then they thin out (THIN: how fast); the last ones go at FAR
 const paint = (sheets, depth) => new THREE.ShaderMaterial({
   uniforms: { ...U, uInk: { value: sheets.colour }, uFacing: { value: sheets.facing }, uEye: { value: new THREE.Vector3() }, uReach: { value: new THREE.Vector2(FULL, FAR) } }, defines: depth ? { DEPTH: 1 } : {}, colorWrite: !depth, alphaToCoverage: !depth,
   vertexShader: /* glsl */`
     attribute vec4 iAt, iTint; attribute float iRank; uniform vec3 uEye; uniform vec2 uReach; ${AIR_GLSL} ${CLOUD_GLSL} ${SHADE_GLSL}
     varying vec2 vP; varying vec3 vTint, vRight, vUp, vOut, vW; flat varying vec3 vCell; varying float vSh, vSnow, vNear;
     void main() {
-      float d = distance(uEye, iAt.xyz), dense = min(1.0, pow(uReach.x / d, 1.7)) * smoothstep(uReach.y, uReach.y * 0.72, d), here = smoothstep(iRank, iRank * 1.35 + 0.012, dense);
+      float d = distance(uEye, iAt.xyz), dense = min(1.4, pow(uReach.x / d, ${THIN.toFixed(2)})) * smoothstep(uReach.y, uReach.y * 0.72, d), here = smoothstep(iRank, iRank * 1.35 + 0.012, dense);
       float k = floor(iTint.a * 255.0 + 0.5), snow = step(31.5, k); k -= snow * 32.0;
-      float H = iAt.w * here * (0.55 + 0.45 * here) * min(1.75, pow(max(dense, 0.02), -0.33)); vec3 mid = iAt.xyz + vec3(0.0, H * 0.5 - 0.4, 0.0);
+      float H = iAt.w * here * (0.55 + 0.45 * here) * clamp(pow(max(dense, 0.02), -0.33), 1.0, 1.75); vec3 mid = iAt.xyz + vec3(0.0, H * 0.5 - 0.4, 0.0);
       #ifdef DEPTH
-        vec3 to = uSun; H *= smoothstep(1250.0, 850.0, d);
+        vec3 to = uSun; H *= smoothstep(${SHADOWS.toFixed(1)}, ${(SHADOWS * 0.74).toFixed(1)}, d);
       #else
         vec3 to = normalize(cameraPosition - mid);
       #endif
@@ -116,8 +117,8 @@ const GREENS = [0x55702c, 0x486528, 0x62782f, 0x3e5a28, 0x6f7f34, 0x52692c], GOL
 const dot = (a, b, k) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(k, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); h = Math.imul(h ^ (h >>> 15), 2654435761); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const vn = (x, z, s, k) => { const u = x / s, v = z / s, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b); return (dot(i, j, k) * (1 - f) + dot(i + 1, j, k) * f) * (1 - g) + (dot(i, j + 1, k) * (1 - f) + dot(i + 1, j + 1, k) * f) * g; };
 const pick = (a, h) => a[Math.floor(h * a.length * 0.9999)];
-const STEP = 11.5, SMALL = 640, BIG = 1920, NEAR = 1200;
-const denseAt = (d) => Math.min(1, Math.pow(FULL / Math.max(1, d), 1.7)), CUT = denseAt(NEAR);
+const STEP = 11.5, SMALL = 960, BIG = 1920, NEAR = 1850, ROWS = 14; // ROWS: how much of a patch is planted in one picture
+const denseAt = (d) => Math.min(1, Math.pow(FULL / Math.max(1, d), THIN)), CUT = denseAt(NEAR);
 // what grows at a spot, or null: [height, kind, colour, snowy]
 function treeAt(x, z, h1, h2, h3) {
   const wob = (vn(x, z, 46, 3) - 0.5) * 44, kd = kindAt(x + wob, z - wob); if (kd < 3 || kd === 8) return null;
@@ -134,14 +135,15 @@ function treeAt(x, z, h1, h2, h3) {
 }
 
 export function makeWoods(renderer, { clear = () => false, extra = [] } = {}) {
-  const sheets = portraits(renderer), mat = paint(sheets, false), dark = paint(sheets, true), group = new THREE.Group(), chunks = new Map(); group.name = 'woods';
+  const sheets = portraits(renderer), mat = paint(sheets, false), dark = paint(sheets, true), group = new THREE.Group(), chunks = new Map(), jobs = new Map(); group.name = 'woods';
   const corner = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3), index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), byHand = new Map();
   for (const t of extra) { const k = Math.floor(t[0] / SMALL) + ',' + Math.floor(t[1] / SMALL); if (!byHand.has(k)) byHand.set(k, []); byHand.get(k).push(t); }
-  function chunk(ci, cj, size) {
+  // plants one patch; waits after every ROWS rows, so flying on never makes a picture late
+  function* chunk(ci, cj, size) {
     const n = Math.round(size / STEP), list = [], x0 = ci * size, z0 = cj * size, most = size === BIG ? CUT * 1.02 : 1; let lo = 1e9, hi = -1e9;
     const add = (x, z, H, k, tint, snow, rank, up) => { const y = up ?? heightAt(x, z), c = packed(tint), v = 0.80 + 0.36 * hash(x, z, 5), warm = 0.93 + 0.14 * hash(z, x, 6); lo = Math.min(lo, y); hi = Math.max(hi, y + H); list.push([rank, x, y, z, H, Math.min(255, c[0] * v * warm), Math.min(255, c[1] * v), Math.min(255, c[2] * v / warm), k + (snow ? 32 : 0)]); };
     const gi = Math.round(x0 / STEP), gj = Math.round(z0 / STEP);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = gi + i, b = gj + j, rank = dot(a, b, 1); if (rank > most) continue; const x = (a + 0.5 + (dot(a, b, 2) - 0.5) * 0.95) * STEP, z = (b + 0.5 + (dot(a, b, 3) - 0.5) * 0.95) * STEP; if (Math.abs(x) > MAP.w / 2 || Math.abs(z) > MAP.h / 2) continue; const t = treeAt(x, z, dot(a, b, 4), dot(a, b, 6), dot(a, b, 7)); if (t && !clear(x, z, t[0] * 0.3)) add(x, z, t[0], t[1], t[2], t[3], rank); }
+    for (let j = 0; j < n; j++) { if (j && j % ROWS === 0) yield; for (let i = 0; i < n; i++) { const a = gi + i, b = gj + j, rank = dot(a, b, 1); if (rank > most) continue; const x = (a + 0.5 + (dot(a, b, 2) - 0.5) * 0.95) * STEP, z = (b + 0.5 + (dot(a, b, 3) - 0.5) * 0.95) * STEP; if (Math.abs(x) > MAP.w / 2 || Math.abs(z) > MAP.h / 2) continue; const t = treeAt(x, z, dot(a, b, 4), dot(a, b, 6), dot(a, b, 7)); if (t && !clear(x, z, t[0] * 0.3)) add(x, z, t[0], t[1], t[2], t[3], rank); } }
     const m = size / SMALL; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (const t of byHand.get((ci * m + i) + ',' + (cj * m + j)) ?? []) { const rank = hash(t[0], t[1], 1) * 0.5; if (rank < most) add(t[0], t[1], 16 * t[2], t[3] ?? TREE.round, t[4] ?? pick(GREENS, hash(t[1], t[0])), false, rank, t[5]); }
     if (!list.length) return { mesh: null };
     list.sort((p, q) => p[0] - q[0]); const N = list.length, at = new Float32Array(N * 4), tint = new Uint8Array(N * 4), rank = new Float32Array(N); list.forEach((t, i) => { rank[i] = t[0]; at.set([t[1], t[2], t[3], t[4]], i * 4); tint.set(t.slice(5), i * 4); });
@@ -149,7 +151,7 @@ export function makeWoods(renderer, { clear = () => false, extra = [] } = {}) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0 - 20, lo, z0 - 20), new THREE.Vector3(x0 + size + 20, hi, z0 + size + 20)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const mesh = new THREE.Mesh(g, mat); mesh.matrixAutoUpdate = false; mesh.renderOrder = 2; mesh.name = 'trees'; group.add(mesh); return { mesh, rank, box: g.boundingBox };
   }
-  const get = (i, j, size, budget) => { const k = size + ':' + i + ',' + j; let c = chunks.get(k); if (!c && budget.n > 0) { c = chunk(i, j, size); chunks.set(k, c); budget.n--; } return c; };
+  const get = (i, j, size, budget) => { const k = size + ':' + i + ',' + j; let c = chunks.get(k); if (!c) { let job = jobs.get(k); if (!job) jobs.set(k, job = chunk(i, j, size)); while (budget.n > 0) { budget.n--; const q = job.next(); if (q.done) { c = q.value; chunks.set(k, c); jobs.delete(k); break; } } } return c; };
   const show = [], was = new THREE.Vector3(1e9, 0, 0); let scale = 1;
   const api = {
     group, sheets, get standing() { return show.reduce((n, c) => n + (c.mesh.visible ? c.mesh.geometry.instanceCount : 0), 0); }, get scale() { return scale; }, set scale(v) { scale = v; was.x = 1e9; mat.uniforms.uReach.value.set(FULL * v, FAR * v); dark.uniforms.uReach.value.set(FULL * v, FAR * v); },
@@ -159,16 +161,16 @@ export function makeWoods(renderer, { clear = () => false, extra = [] } = {}) {
       const near = (x, z, s) => Math.hypot(Math.max(x - eye.x, 0, eye.x - x - s), Math.max(z - eye.z, 0, eye.z - z - s));
       for (let j = Math.floor((eye.z - far - BIG) / BIG); j <= Math.floor((eye.z + far + BIG) / BIG); j++) for (let i = Math.floor((eye.x - far - BIG) / BIG); i <= Math.floor((eye.x + far + BIG) / BIG); i++) {
         const d = near(i * BIG, j * BIG, BIG); if (d > far + 500 || Math.abs(i * BIG + BIG / 2) > MAP.w / 2 + BIG || Math.abs(j * BIG + BIG / 2) > MAP.h / 2 + BIG) continue;
-        // near by: nine small patches with every tree, made ready a little before they're needed; until all nine are, the big one stays
-        let ready = d < split; if (d < split + 450) for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) if (!get(i * 3 + u, j * 3 + v, SMALL, budget)) ready = false;
+        // near by: four small patches with every tree, made ready a little before they're needed; until all four are, the big one stays
+        let ready = d < split; if (d < split + 450) for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) if (!get(i * 2 + u, j * 2 + v, SMALL, budget)) ready = false;
         if (!ready) { const c = get(i, j, BIG, budget); if (c?.mesh && d < far) show.push(c); continue; }
-        for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) { const c = get(i * 3 + u, j * 3 + v, SMALL, budget); if (c?.mesh) show.push(c); } }
+        for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) { const c = get(i * 2 + u, j * 2 + v, SMALL, budget); if (c?.mesh) show.push(c); } }
       for (const c of chunks.values()) if (c.mesh) c.mesh.visible = false;
-      for (const c of show) { const b = c.box, d = b.distanceToPoint(eye), most = Math.min(1, Math.pow(FULL * scale / Math.max(1, d), 1.7)); let lo = 0, hi = c.rank.length; while (lo < hi) { const m = (lo + hi) >> 1; if (c.rank[m] < most) lo = m + 1; else hi = m; } c.mesh.geometry.instanceCount = lo; c.mesh.visible = lo > 0; }
+      for (const c of show) { const b = c.box, d = b.distanceToPoint(eye), most = Math.min(1, Math.pow(FULL * scale / Math.max(1, d), THIN)); let lo = 0, hi = c.rank.length; while (lo < hi) { const m = (lo + hi) >> 1; if (c.rank[m] < most) lo = m + 1; else hi = m; } c.mesh.geometry.instanceCount = lo; c.mesh.visible = lo > 0; }
       if (chunks.size > 420) for (const [k, c] of chunks) { if (chunks.size < 330) break; if (c.mesh && c.box.distanceToPoint(eye) < far + 1500) continue; if (c.mesh) { group.remove(c.mesh); for (const n of ['iAt', 'iTint', 'iRank']) c.mesh.geometry.deleteAttribute(n); c.mesh.geometry.dispose(); } chunks.delete(k); }
     },
     // for the shadows: only the trees close by, by their shapes; hands back how to undo it
-    shadow() { const m = group.children.map((c) => [c, c.visible, c.frustumCulled]); for (const [c] of m) { c.material = dark; c.visible = c.visible && c.geometry.boundingBox.distanceToPoint(mat.uniforms.uEye.value) < 1250; c.frustumCulled = false; } return () => { for (const [c, v, f] of m) { c.material = mat; c.visible = v; c.frustumCulled = f; } }; },
+    shadow() { const m = group.children.map((c) => [c, c.visible, c.frustumCulled]); for (const [c] of m) { c.material = dark; c.visible = c.visible && c.geometry.boundingBox.distanceToPoint(mat.uniforms.uEye.value) < SHADOWS; c.frustumCulled = false; } return () => { for (const [c, v, f] of m) { c.material = mat; c.visible = v; c.frustumCulled = f; } }; },
   };
   return api;
 }
