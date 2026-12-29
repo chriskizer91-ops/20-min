@@ -62,6 +62,7 @@ export const GROUND_GLSL = /* glsl */`
     float dir = step(0.5, h2) > 0.5 ? r.x : r.y; float s1 = 0.5 + 0.5 * sin(dir * 6.2832 / 2.6), s2 = smoothstep(0.86, 0.95, abs(fract(dir / 19.0) - 0.5) * 2.0);
     rows = mix(s1, 0.5, smoothstep(0.5, 1.3, gWide)); c *= 0.80 + 0.40 * rows; c = mix(c, c * 0.72 + vec3(0.02, 0.014, 0.008), s2 * (1.0 - smoothstep(2.0, 5.0, gWide)) * 0.8);
     c *= 0.84 + 0.32 * n2.a + 0.18 * (n1.r - 0.5);
+    c = mix(vec3(0.235, 0.190, 0.075), c, smoothstep(0.0, w * 1.3, d)); // far off, two fields run into each other instead of flickering
     return mix(c, vec3(0.34, 0.27, 0.17), lane);
   }
 
@@ -101,7 +102,7 @@ export const GROUND_GLSL = /* glsl */`
       // the borders between one kind of ground and another wander a little
       vec2 wander = ((n3.rg - 0.5) * 46.0 + (n2.ba - 0.5) * 70.0) / vec2(${f(GRID.w * GRID.cell)}, ${f(GRID.h * GRID.cell)});
       wa = textureLod(uWildA, uh + wander, 0.0); wb = textureLod(uWildB, uh + wander, 0.0);
-      float pine = wa.r, leafy = wa.g, farm = wa.b, fen = wa.a, desert = wb.r, mesa = wb.g, crag = wb.b, snowy = wb.a, beach = smoothstep(0.36, 0.56, shape.a + (n3.g - 0.5) * 0.5 + (tile(SOIL, p, 61.0).r - 0.5) * 0.45);
+      float pine = wa.r, leafy = wa.g, farm = wa.b, fen = wa.a, desert = wb.r, mesa = wb.g, crag = wb.b, snowy = wb.a, beach = smoothstep(0.36, 0.56, shape.a + (n3.g - 0.5) * 0.5 + (tile(SOIL, p, 61.0).r - 0.5) * 0.45) * (1.0 - smoothstep(5.0, 16.0, -deep));
       vec2 g = shape.rg; float steep = length(g), high = w.y; vec3 up = normalize(vec3(-g.x, 1.0, -g.y));
       float dry = smoothstep(0.25, 0.6, desert + mesa), above = -deep;
       vec4 soil = tile(SOIL, p, 61.0), soil2 = tileTurned(SOIL, p, 17.0);
@@ -153,7 +154,7 @@ export const GROUND_GLSL = /* glsl */`
         vec3 k = mix(vec3(0.074, 0.079, 0.090), vec3(0.232, 0.232, 0.236), clamp(b1.r * 0.55 + b2.g * 0.35 + (n2.a - 0.5) * 0.9 + (flute - 0.5) * 1.3, 0.0, 1.0)); k = mix(k, vec3(0.172, 0.150, 0.124), smoothstep(0.50, 0.78, n1.a * 0.7 + n2.g * 0.3) * 0.55); k = mix(k, vec3(0.165, 0.112, 0.082), smoothstep(0.62, 0.8, b2.r) * 0.30);
         k *= 1.0 - 0.50 * smoothstep(0.16, 0.50, flow) * (1.0 - scree * 0.7); // wet gullies
         vec3 red = mix(vec3(0.215, 0.066, 0.034), vec3(0.420, 0.180, 0.088), smoothstep(0.30, 0.70, b1.g)); red = mix(red, vec3(0.500, 0.330, 0.205), smoothstep(0.58, 0.72, b2.r) * 0.75); red = mix(red, vec3(0.125, 0.044, 0.032), smoothstep(0.60, 0.74, b2.b * 0.6 + b1.b * 0.5) * 0.7);
-        red *= 0.72 + 0.56 * flute; k = mix(k, red, dry);
+        red *= 0.72 + 0.56 * flute; vec4 around = textureLod(uWildB, uh, 4.0); k = mix(k, red, max(dry, smoothstep(0.30, 0.55, around.r + around.g))); // grey rock doesn't stand among red
         k *= mix(0.52 + 0.78 * rh, mix(0.40 + 1.00 * rh, 0.62 + 0.55 * rh, smoothstep(2.0, 12.0, gPx)), smoothstep(0.15, 0.6, gPx)) + 0.30 * (r2.r - 0.5) * (1.0 - smoothstep(0.6, 2.0, gPx)); k = mix(k, k * 1.16 + 0.012, old * 0.6);
         k = mix(k, mix(vec3(0.21, 0.195, 0.18), red * 0.8 + vec3(0.05, 0.03, 0.02), dry) * (0.7 + 0.5 * soil.r), scree * 0.55 * (1.0 - smoothstep(0.75, 1.15, steep))); // scree
         k = mix(k, k * vec3(0.75, 0.86, 0.62) + vec3(0.0, 0.006, 0.0), (1.0 - dry) * smoothstep(0.45, 0.7, n3.r) * (1.0 - smoothstep(420.0, 800.0, high)) * 0.7); // moss
@@ -166,7 +167,7 @@ export const GROUND_GLSL = /* glsl */`
       // snow lies on whatever isn't too steep, higher up and in the gullies
       float cold = smoothstep(0.18, 0.62, snowy + (n3.r - 0.5) * 0.35 + (n2.g - 0.5) * 0.3); cold = max(cold, smoothstep(560.0, 900.0, high + (n2.g - 0.5) * 420.0 + flow * 110.0) * smoothstep(0.1, 0.5, crag + snowy)); cold *= smoothstep(60.0, 300.0, high + (n3.g - 0.5) * 160.0); // never down by the sea
       float lies = 1.0 - smoothstep(0.92, 1.38, steep + (tile(ROCK, p, 172.0).r - 0.45) * -0.9 + (n3.b - 0.4) * 0.5 - flow * 0.35 - 0.2 * smoothstep(900.0, 1300.0, high)), snow = cold * lies;
-      snow = smoothstep(0.32, 0.60, snow + (soil.r - 0.5) * 0.12);
+      float melt = min(gWide * 0.008, 0.14); snow = smoothstep(0.32 - melt, 0.60 + melt, snow + (soil.r - 0.5) * 0.12);
       if (snow > 0.0) { vec4 drift = tile(SAND, TURN * p, 140.0); vec3 s = vec3(0.80, 0.835, 0.875) * (0.95 + 0.07 * soil.a); c = mix(c, s, snow); bump = mix(bump, (drift.gb - 0.5) * 0.45 * TURN + (soil.gb - 0.5) * 0.35, snow * 0.92); ao = mix(ao, ao * 0.7 + 0.3, snow); cover *= 1.0 - snow * 0.75; }
       // the trees over all of it
       cover *= 1.0 - smoothstep(0.95, 1.45, steep); cover *= 1.0 - beach * 0.9; cover *= smoothstep(0.4, 1.6, above);
