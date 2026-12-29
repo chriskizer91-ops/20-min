@@ -39,7 +39,7 @@ export function makeExplore(env) {
     rings = new THREE.Group(); rings.name = 'flight course';
     points.forEach((p, i) => {
       const m = new THREE.Mesh(new THREE.TorusGeometry(RING, 6, 10, 72), new THREE.MeshBasicMaterial({ color: i ? 0x9adcee : 0xffd277, transparent: true, opacity: i ? 0.4 : 0.9, depthWrite: false, toneMapped: false, fog: false }));
-      m.position.copy(p);
+      m.position.copy(p); m.layers.set(1);
       const from = i ? points[i - 1] : o; m.lookAt(from.x, p.y, from.z); // facing the way in
       rings.add(m);
     });

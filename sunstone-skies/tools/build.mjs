@@ -20,7 +20,7 @@ const only = process.argv[2];
 for (const P of PAGES.filter((p) => !only || p.name === only)) {
   const out = await build({
     entryPoints: [root + P.entry], bundle: true, format: 'iife', minify: true, target: 'es2020', write: false,
-    loader: { '.webp': 'dataurl', '.avif': 'dataurl', '.json': 'json' }, legalComments: 'none',
+    loader: { '.webp': 'dataurl', '.avif': 'dataurl', '.png': 'dataurl', '.bin': 'binary', '.json': 'json' }, legalComments: 'none',
   });
   const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   let html = readFileSync(root + P.html, 'utf8')

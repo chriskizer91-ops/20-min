@@ -12,7 +12,13 @@ import { STATS } from '../ships/index.js';
 import { FLEET } from '../fleet/index.js';
 import { fleetArt } from '../fleet/materials.js';
 import { buildFleetShip } from '../fleet/build.js';
-import { makeWorld, regionAt, SUN, HAZE, MAP, THINNING } from './world.js';
+import { regionAt, MAP, THINNING, heightAt } from './world.js';
+import { U, makeLight, LOOK_FOR } from '../look/light.js';
+import { makeSky, makeReflections } from '../look/air.js';
+import { makeClouds } from '../look/clouds.js';
+import { makeLand } from '../look/land.js';
+import { makeLens } from '../look/lens.js';
+import { makeStage } from '../look/stage.js';
 import { makeInput } from './input.js';
 import { makeFlyer } from './flight.js';
 import { makeBolts, makeGunnery, batteryFor, BATTERY_NAMES, intercept } from './guns.js';
@@ -31,7 +37,6 @@ import { makePhoto } from './photo.js';
 import { makeGuide } from './guide.js';
 import { makeSettingsPanel } from './settings-panel.js';
 import { makeExplore } from './explore.js';
-import { makeGround } from './ground.js';
 import minimapUrl from '../../assets/map/minimap.webp';
 
 const $ = (id) => document.getElementById(id);
@@ -48,31 +53,30 @@ const POWER_SHARES = { sails: { sails: 0.6, guns: 0.2, lift: 0.2 }, guns: { sail
 
 async function main() {
   const canvas = $('stage');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // the edges are smoothed in stage.js
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMapping = THREE.NoToneMapping; // the lens does that (src/look/lens.js)
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(HAZE, 4000, 34000);
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 70000);
-  const [world, art] = await Promise.all([makeWorld(renderer), loadShipArt(renderer)]);
+  const [land, art] = await Promise.all([makeLand(renderer), loadShipArt(renderer)]);
   const fart = fleetArt(art);
-  scene.add(world.group);
-
-  // the day sky lights the brass
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene(); envScene.add(world.group.children[0].clone());
-  scene.environment = pmrem.fromScene(envScene, 0.04, 1, 60000).texture;
-  scene.environmentIntensity = 0.9;
-  const hemi = new THREE.HemisphereLight(0xc3dcff, 0x7c8a5c, 0.75);
-  const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
-  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
-  scene.add(hemi, sun, sun.target);
+  // how it all looks (src/look/): one light for everything, the sky, the land and sea, the clouds, and the lens
+  const light = makeLight(scene), clouds = makeClouds(renderer), lens = makeLens(renderer), stage = makeStage(renderer, scene, camera, { clouds, lens });
+  const reflections = makeReflections(renderer, scene), sun = light.sun;
+  scene.add(makeSky(), land.group);
+  let relit = -1e9;
+  // the light, the clouds and the land for this moment
+  function look(dt) {
+    U.uTime.value = time;
+    light.clear += (clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
+    light.update(dt, player.pos);
+    clouds.update(dt, camera, player.pos); land.update(camera, dt);
+    if (time - relit > 0.5 && light.turned()) { relit = time; reflections.update(); }
+  }
 
   const bolts = makeBolts(scene), smoke = makeSmoke(scene), ward = makeWard(scene);
   const raiders = makeRaiders(scene, art, bolts, fart);
@@ -252,7 +256,7 @@ async function main() {
   canvas.addEventListener('pointerdown', () => setTimeout(() => $('touch-hint').classList.add('gone'), 4000), { once: true });
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false);
+    renderer.setSize(w, h, false); stage.resize(renderer.domElement.width, renderer.domElement.height);
     camera.aspect = w / h; camera.fov = w < h ? 68 : 55; camera.updateProjectionMatrix(); frameView();
     camera.userData.pixelScale = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     for (const s of built.values()) s.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
@@ -285,6 +289,7 @@ async function main() {
     $('start').hidden = true;
     powerMode = 'yours'; player = null; fly(cap.ship);
     director.begin(mode);
+    light.go(mode === 'campaign' ? LOOK_FOR[cap.chart] : 'golden', 0);
     abilities.reset(); updatePurse();
     emit('mode', { mode: W.state === 'port' ? 'port' : 'flight' });
   }
@@ -318,11 +323,10 @@ async function main() {
     fighting: () => W.state === 'fight', surging: () => abilities.surging });
   const board = makeBoard({ gunnery: () => gunnery, player: () => player, locked: () => locked, reach: () => reach, battery: () => batteryFor(cam.yaw),
     flying: () => flying() && !paused && W.mode !== 'explore' });
-  const photo = makePhoto({ camera, renderer, scene, player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
+  const photo = makePhoto({ camera, renderer, scene, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
   const guide = makeGuide({ player: () => player, cam, flying: () => flying() && !paused && !photo.on });
   const settingsPanel = makeSettingsPanel({ pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
   const explore = makeExplore({ scene, camera, player: () => player, exploring: () => W.mode === 'explore' && flying() && !photo.on, paused: () => paused });
-  const ground = makeGround(scene, world.tiles);
   for (const b of document.querySelectorAll('#power [data-power]')) b.addEventListener('click', () => setPower(b.dataset.power));
   // Esc opens the settings, unless it's the Esc that lets the mouse go from the view (the photo camera and the settings
   // themselves take their own Esc first)
@@ -475,12 +479,11 @@ async function main() {
       player.ship.root.updateMatrixWorld(true);
       cam.yaw += dt * 0.08; cam.zoom = 0.85;
       placeCamera(dt, { ...inp, look: { x: inp.look.x, y: inp.look.y }, lastLook: performance.now() / 1000 });
-      world.time.value = time; world.puffs.follow(player.pos);
-      sun.target.position.copy(player.pos); sun.position.copy(player.pos).addScaledVector(SUN, 400);
+      look(dt);
       player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
       director.update(dt);
       hud(dt, 'bow');
-      board.update(); guide.update(dt); explore.update(dt); ground.update(camera); // in port these put themselves away
+      board.update(); guide.update(dt); explore.update(dt); // in port these put themselves away
       return;
     }
     // the flagship's working parts: sail set, gun decks manned in a fight (or when a side is fired), damage shown
@@ -514,19 +517,17 @@ async function main() {
     ward.update(player.ship, player.down ? 0 : abilities.ward(), time);
     reward(gone);
     director.update(dt);
-    world.time.value = time;
-    world.puffs.follow(player.pos);
-    sun.target.position.copy(player.pos); sun.position.copy(player.pos).addScaledVector(SUN, 400);
+    look(dt);
     art.M.canvas.userData.time.value = time;
     art.M.gem.emissiveIntensity = 0.55 + Math.sin(time * 2.4) * 0.09;
     player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
     hud(dt, battery);
-    board.update(); guide.update(dt); explore.update(dt); ground.update(camera);
+    board.update(); guide.update(dt); explore.update(dt);
   }
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     tick(dt);
-    renderer.render(scene, camera);
+    stage.render();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -537,7 +538,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    sound, board, photo, guide, settingsPanel, explore, ground, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)

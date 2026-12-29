@@ -61,7 +61,7 @@ export function makePhoto(env) {
   function save() {
     if (!shot) return null;
     try {
-      frame(); env.renderer.render(env.scene, env.camera); // the picture is read straight after drawing it
+      frame(); env.draw(); // the picture is read straight after drawing it
       const url = env.renderer.domElement.toDataURL('image/png');
       const name = `Sunstone Skies ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`;
       if (onClaude) {

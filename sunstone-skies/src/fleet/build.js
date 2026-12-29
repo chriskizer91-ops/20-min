@@ -79,7 +79,7 @@ function glowPoints(geo, U) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
   });
   const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false; pts.renderOrder = 2;
+  pts.frustumCulled = false; pts.renderOrder = 2; pts.layers.set(1);
   return pts;
 }
 
@@ -114,7 +114,7 @@ function emberPoints(geo, U) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false; pts.renderOrder = 3;
+  pts.frustumCulled = false; pts.renderOrder = 3; pts.layers.set(1);
   return pts;
 }
 

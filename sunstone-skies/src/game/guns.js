@@ -65,7 +65,7 @@ export function makeBolts(scene, max = 400) {
   const geo = new THREE.CylinderGeometry(0.22, 0.22, 1, 6, 1, true).rotateX(Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const mesh = new THREE.InstancedMesh(geo, mat, max);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0; mesh.layers.set(1);
   mesh.setColorAt(0, new THREE.Color()); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(mesh);
   // glows: the bolts' heads, muzzle flashes and bursts, in one batch of soft points
@@ -80,7 +80,7 @@ export function makeBolts(scene, max = 400) {
     fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r), 2.0); if (a < 0.01) discard; gl_FragColor = vec4(vC * a, a); }',
     vertexColors: true,
   });
-  const glows = new THREE.Points(ggeo, gmat); glows.frustumCulled = false; glows.renderOrder = 4; scene.add(glows);
+  const glows = new THREE.Points(ggeo, gmat); glows.frustumCulled = false; glows.renderOrder = 4; glows.layers.set(1); scene.add(glows);
 
   const bolts = [], sparks = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), FWD = V(0, 0, 1);

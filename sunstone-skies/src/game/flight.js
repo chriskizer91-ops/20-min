@@ -8,7 +8,7 @@
 //   cracked crystals make it climb badly and sink, and at zero force it down out of the fight
 //   at zero hull it goes down
 import * as THREE from 'three';
-import { THINNING } from './world.js';
+import { THINNING, heightAt } from './world.js';
 
 export function handling(st) {
   return { vmax: 14 + 3.2 * st.speed, turn: 0.06 + 0.028 * st.turning, climb: 3 + 2.1 * st.climbing };
@@ -70,10 +70,14 @@ export function makeFlyer(ship, stats, start, pace = 1, mods = {}) {
     let want = s.climb * climbRate;
     if (want > 0) want *= clamp((ceiling - s.pos.y) / 400, 0, 1);
     want -= Math.max(0, 0.5 - cf) * 10;
-    if (s.pos.y < 90 && want < 0) want *= Math.max(0, (s.pos.y - 60) / 30);
+    // the land under her and a little way ahead: she's eased up over it, and can't go below 60 m above it
+    const f = s.forward(), ground = Math.max(0, heightAt(s.pos.x, s.pos.z), heightAt(s.pos.x + f.x * 150, s.pos.z + f.z * 150), heightAt(s.pos.x + f.x * 400, s.pos.z + f.z * 400) - 40);
+    const over = s.pos.y - ground;
+    if (over < 90 && want < 0) want *= Math.max(0, (over - 60) / 30);
+    if (over < 80) want = Math.max(want, (80 - over) * 0.6);
     s.vy += (want - s.vy) * (1 - Math.exp(-dt * 2.2));
     move(dt);
-    s.pos.y = clamp(s.pos.y, 60, THINNING);
+    s.pos.y = clamp(s.pos.y, 60 + Math.max(0, heightAt(s.pos.x, s.pos.z)), THINNING);
     ship.update(dt, { turn: s.turn * Math.min(1, s.speed / (H.vmax * 0.4) + 0.2), climb: s.vy / H.climb });
   };
 

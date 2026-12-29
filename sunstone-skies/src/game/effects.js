@@ -22,7 +22,7 @@ export function makeSmoke(scene, max = 900) {
       }`,
   });
   const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 3; scene.add(points);
+  points.frustumCulled = false; points.renderOrder = 3; points.layers.set(1); scene.add(points);
   const puffs = [];
   // a puff at p drifting with v, growing from s0 to s1 metres across over its life; shade 0 is black, 1 pale grey
   function emit(p, v, life, s0, s1, shadeOf, a = 0.75) {
@@ -79,7 +79,7 @@ export function makeWard(scene) {
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), mat);
-  mesh.visible = false; mesh.renderOrder = 5; mesh.frustumCulled = false;
+  mesh.visible = false; mesh.renderOrder = 5; mesh.frustumCulled = false; mesh.layers.set(1);
   scene.add(mesh);
   return {
     mesh,
