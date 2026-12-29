@@ -25,7 +25,7 @@ import { makeFlyer, setTall } from './flight.js';
 import { makeBolts, makeGunnery, batteryFor, BATTERY_NAMES, intercept } from './guns.js';
 import { makeRaiders } from './raiders.js';
 import { hitZones, firstHit } from './damage.js';
-import { makeSmoke, smokeFrom, makeWard } from './effects.js';
+import { makeSmoke, smokeFrom, makeWard, makeAir, fxReady } from './effects.js';
 import * as P from './progress.js';
 import { makeDirector } from './voyage.js';
 import { makeAbilities } from './abilities.js';
@@ -66,7 +66,7 @@ async function main() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 70000);
-  const [land, art] = await Promise.all([makeLand(renderer), loadShipArt(renderer)]);
+  const [land, art] = await Promise.all([makeLand(renderer), loadShipArt(renderer), fxReady]);
   const fart = fleetArt(art), places = await makePlaces(renderer); // after the land: it stands on it
   // how it all looks (src/look/): one light for everything, the sky, the land and sea, the clouds, and the lens
   const light = makeLight(scene), clouds = makeClouds(renderer), lens = makeLens(renderer), stage = makeStage(renderer, scene, camera, { clouds, lens });
@@ -206,13 +206,12 @@ async function main() {
 
   // ---------- shots landing ----------
   let hits = 0, downed = 0;
-  const BURST = { hull: [0xffa040, 22, 1], sails: [0xf5e6c8, 14, 0.7], crystals: [0xffe08a, 34, 1.4] };
   function hitTest(b, a, c) {
     if (b.owner === 'player') {
       const h = raiders.hitBy(a, c);
       if (!h) return false;
       h.r.f.hit(h.h.part, b.K.damage); hits++;
-      bolts.burst(h.h.at, ...BURST[h.h.part]);
+      bolts.land(h.h.at, h.h.part, b, h.r.f.velocity, 'raider');
       emit('hit', { owner: 'player', target: 'enemy', part: h.h.part, damage: b.K.damage, at: h.h.at });
       return true;
     }
@@ -220,7 +219,7 @@ async function main() {
     const h = firstHit(zones.get(player.ship.recipe.id), player.ship.body, a, c);
     if (!h) return false;
     player.hit(h.part, b.K.damage);
-    bolts.burst(h.at, ...BURST[h.part]);
+    bolts.land(h.at, h.part, b, player.velocity, 'player');
     hurt = Math.min(1, hurt + 0.45); cam.shake = 0.3;
     emit('hit', { owner: 'raider', target: 'player', part: h.part, damage: b.K.damage * player.shield, at: h.at });
     return true;
@@ -236,7 +235,6 @@ async function main() {
   function reward(gone) {
     for (const r of gone) {
       downed++;
-      bolts.burst(r.f.pos, 0xff8a3a, 60, 2.2); bolts.burst(r.f.pos.clone().add({ x: 0, y: 3, z: 0 }), 0xffe08a, 30, 1.6);
       const how = r.f.down.why, what = `${r.name} ${how === 'hull' ? 'going down' : 'sinking, crystals dead'}`;
       if (W.mode !== 'campaign') { toast(what); emit('sunk', { id: r.id, captain: !!r.captain, how, pos: r.f.pos.clone(), shards: 0 }); continue; }
       const shards = P.bounty(cap, r.id, how, !!r.captain), before = P.levelOf(cap.renown).level;
@@ -316,6 +314,7 @@ async function main() {
     setSail: () => { if (W.mode !== 'campaign') { garage.close(); frameView(); W.state = 'calm'; W.timer = Math.max(W.timer, 4); emit('mode', { mode: 'flight' }); } else director.setSail(); },
     changed: () => { if (cap.ship !== player.ship.recipe.id) fly(cap.ship); else outfit(); updatePurse(); } });
   const abilities = makeAbilities({ captain: () => cap, player: () => player, gunnery: () => gunnery, toast });
+  const air = makeAir(smoke, { player: () => player, raiders, abilities, ward, quality: () => stage.quality }); // the wind, and the abilities' light
   $('btn-flyon').addEventListener('click', () => director.flyOn());
   $('btn-port').addEventListener('click', () => director.putIn());
   $('btn-garage').addEventListener('click', () => openFreeGarage());
@@ -625,8 +624,8 @@ async function main() {
     bolts.update(dt, hitTest, camera);
     smokeFrom(player, smoke, bolts.spark, dt);
     for (const r of raiders.list) smokeFrom(r.f, smoke, bolts.spark, dt);
-    smoke.update(dt, camera);
-    ward.update(player.ship, player.down ? 0 : abilities.ward(), time);
+    ward.update(player.ship, player.down ? 0 : abilities.ward(), dt);
+    air.update(dt, camera); smoke.update(dt, camera);
     reward(gone);
     director.update(dt);
     look(dt);
@@ -648,7 +647,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    TITLE, sound, board, photo, guide, settingsPanel, explore, land, places, light, clouds, lens, stage, look, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    TITLE, sound, board, photo, guide, settingsPanel, explore, land, places, light, clouds, lens, stage, look, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; }, smoke, air,
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)

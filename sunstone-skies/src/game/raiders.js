@@ -15,7 +15,7 @@ import { FLEET } from '../fleet/index.js';
 import { makeFlyer } from './flight.js';
 import { makeGunnery, intercept } from './guns.js';
 import { hitZones, firstHit } from './damage.js';
-import { CLOUD_Y } from './world.js';
+import { heightAt } from './world.js';
 import { fleetModel, fleetShip } from '../fleet/build.js';
 import { COLOURS } from '../fleet/materials.js';
 import { CHARTS, effects, looks, newCaptain } from './progress.js';
@@ -188,7 +188,7 @@ export function makeRaiders(scene, art, bolts, fart) {
       r.gun.update(dt);
       if (live && ai && !r.frozen && !foe.down) shoot(r, foe);
       if (r.f.down && !r.counted) { r.counted = true; downed.push(r); }
-      if (r.f.down && (r.f.pos.y < CLOUD_Y - 140 || r.f.down.t > 16)) r.gone = true;
+      if (r.f.down && (r.f.pos.y < Math.max(0, heightAt(r.f.pos.x, r.f.pos.z)) - r.R.length * 0.3 || r.f.down.t > 16)) r.gone = true;
       const size = (r.R.length / Math.max(1, camera.position.distanceTo(r.f.pos))) * toScreen;
       r.ship.detail(size < 0.06 ? 'far' : size > 0.32 && !TOP[r.id] ? 'full' : 'middle', camera.userData.pixelScale ?? 500);
     }

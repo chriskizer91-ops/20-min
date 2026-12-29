@@ -1,97 +1,39 @@
-// effects.js: smoke from damaged ships, thickening and darkening as the hull goes, and the black trail of a ship
-// going down. One batch of soft round puffs for the whole sky (fire and sparks are the bolts' glows, guns.js).
-import * as THREE from 'three';
+// effects.js: the game's way to the fire, the smoke and the wind (src/look/fx*.js): smoke from damaged ships and ships
+// going down, the Sunstone Ward, the abilities' light, and everything the wind carries.
+import { makeFx, fxReady } from '../look/fx.js';
+import { makeBattle } from '../look/fx-battle.js';
+import { makeRibbons } from '../look/fx-trails.js';
+import { makeWard, makePowers } from '../look/fx-magic.js';
+import { makeWind } from '../look/fx-wind.js';
+import { on } from './events.js';
 
-export function makeSmoke(scene, max = 900) {
-  const pos = new Float32Array(max * 3), size = new Float32Array(max), shade = new Float32Array(max), alpha = new Float32Array(max);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('size', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('shade', new THREE.BufferAttribute(shade, 1).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 500 } }, transparent: true, depthWrite: false,
-    vertexShader: `attribute float size; attribute float shade; attribute float alpha; uniform float uScale; varying float vS; varying float vA;
-      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(size * uScale / -mv.z, 700.0); vS = shade; vA = alpha; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vS; varying float vA;
-      void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; float a = smoothstep(1.0, 0.25, r) * vA;
-        if (a < 0.01) discard;
-        vec3 c = mix(vec3(0.07, 0.06, 0.06), vec3(0.72, 0.71, 0.7), vS) * (1.0 - d.y * 0.35);
-        gl_FragColor = vec4(c, a);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false; points.renderOrder = 3; points.layers.set(1); scene.add(points);
-  const puffs = [];
-  // a puff at p drifting with v, growing from s0 to s1 metres across over its life; shade 0 is black, 1 pale grey
-  function emit(p, v, life, s0, s1, shadeOf, a = 0.75) {
-    if (puffs.length >= max) puffs.shift();
-    puffs.push({ p: p.clone(), v: v.clone(), life, max: life, s0, s1, shade: shadeOf, a });
-  }
-  function update(dt, camera) {
-    for (let i = puffs.length - 1; i >= 0; i--) {
-      const q = puffs[i]; q.life -= dt;
-      if (q.life <= 0) { puffs.splice(i, 1); continue; }
-      q.p.addScaledVector(q.v, dt); q.v.multiplyScalar(1 - dt * 0.6); q.v.y += dt * 1.5;
-    }
-    puffs.forEach((q, i) => {
-      const k = 1 - q.life / q.max;
-      pos[i * 3] = q.p.x; pos[i * 3 + 1] = q.p.y; pos[i * 3 + 2] = q.p.z;
-      size[i] = q.s0 + (q.s1 - q.s0) * Math.sqrt(k); shade[i] = q.shade; alpha[i] = q.a * Math.min(1, k * 6) * (1 - k);
-    });
-    geo.setDrawRange(0, puffs.length);
-    for (const a of ['position', 'size', 'shade', 'alpha']) geo.attributes[a].needsUpdate = true;
-    if (camera) mat.uniforms.uScale.value = camera.userData.pixelScale ?? 500;
-  }
-  return { emit, update, puffs };
-}
+export { makeWard, fxReady };
 
-// Smoke (and fire) pouring off a ship as it's damaged: none above half hull, then more and darker
-const at = new THREE.Vector3(), drift = new THREE.Vector3();
-export function smokeFrom(flyer, smoke, sparks, dt) {
-  const f = flyer.frac('hull'), L = flyer.ship.recipe.length;
-  const burning = flyer.down ? 1 : Math.max(0, (0.5 - f) * 2);
-  if (burning <= 0) return;
-  flyer.smokeClock = (flyer.smokeClock ?? 0) - dt;
-  if (flyer.smokeClock > 0) return;
-  flyer.smokeClock = flyer.down ? 0.03 : 0.12 - burning * 0.07;
-  const body = flyer.ship.body;
-  at.set((Math.random() - 0.5) * L * 0.08, 0.6, (Math.random() - 0.4) * L * 0.5).applyMatrix4(body.matrixWorld);
-  drift.copy(flyer.velocity).multiplyScalar(0.15).add({ x: (Math.random() - 0.5) * 2, y: 2 + Math.random() * 2, z: (Math.random() - 0.5) * 2 });
-  smoke.emit(at, drift, 2.5 + burning * 3, L * 0.05 + 0.6, L * (0.22 + burning * 0.3) + 3, 0.6 - burning * 0.5, 0.3 + burning * 0.35);
-  if (burning > 0.5 && Math.random() < burning) sparks(at, drift.clone().add({ x: 0, y: 3, z: 0 }), 0.6 + Math.random() * 0.5, 1.2 + L * 0.06, Math.random() < 0.5 ? 0xff7a2a : 0xffc04a);
-}
-
-// The Sunstone Ward: a shell of golden crystal light round the Captain's ship while the ward is up. Brightest at its
-// rim, with slow bands of light running over it, and a flicker where it's thin.
-export function makeWard(scene) {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uK: { value: 0 }, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main() { vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uK; uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main() {
-        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
-        float bands = 0.5 + 0.5 * sin(vP.y * 9.0 - uTime * 2.4 + sin(vP.x * 5.0 + uTime) * 1.5);
-        float a = uK * (rim * 0.85 + bands * 0.08 + 0.03);
-        gl_FragColor = vec4(vec3(1.0, 0.78, 0.36) * a, a);
-      }`,
-  });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), mat);
-  mesh.visible = false; mesh.renderOrder = 5; mesh.frustumCulled = false; mesh.layers.set(1);
-  scene.add(mesh);
+// The smoke, and the clock of all the effects: update(dt, camera) once a step, after everything else has said its piece
+export function makeSmoke(scene) {
+  const fx = makeFx(scene);
   return {
-    mesh,
-    // k: how bright (0 is gone); the shell is sized to the ship and rides with her
-    update(ship, k, time) {
-      mesh.visible = k > 0.01;
-      if (!mesh.visible) return;
-      const L = ship.recipe.length;
-      mesh.position.copy(ship.root.position); mesh.position.y += L * 0.16;
-      mesh.quaternion.copy(ship.root.quaternion);
-      mesh.scale.set(L * 0.36, L * 0.34, L * 0.62);
-      mat.uniforms.uK.value = k; mat.uniforms.uTime.value = time;
+    fx, battle: makeBattle(scene), update: fx.update, clear: fx.clear,
+    // a plain puff at p drifting with v, growing from s0 to s1 metres across over its life; shade 0 is black, 1 pale grey
+    emit: (p, v, life, s0, s1, shade, a = 0.75) => fx.puff(p, v, { life, from: s0, to: s1, thick: a, color: 0.08 + 0.75 * shade, drag: 1.2, rise: 1 }),
+  };
+}
+
+// Smoke, flames and embers off a ship as she's damaged, and all of it when she goes down
+export const smokeFrom = (flyer, smoke, _sparks, dt) => smoke.battle.burn(flyer, dt);
+
+// The wind, the abilities and the ward together. env: { player(), raiders, abilities, ward, quality() }
+export function makeAir(smoke, env) {
+  const { fx } = smoke, ribbons = makeRibbons(fx), wind = makeWind(fx, ribbons), powers = makePowers(fx, ribbons, 12);
+  on('ability', ({ id }) => powers.on(id, env.player()));
+  on('hit', ({ target, at }) => { if (target === 'player') env.ward.hit(at, env.player().velocity.clone().set(at.x - env.player().pos.x, 0, at.z - env.player().pos.z).normalize().negate()); });
+  // in port and back at the title nothing is left hanging in the air
+  on('mode', ({ mode }) => { if (mode === 'port' || mode === 'title') { fx.clear(); wind.clear(); } });
+  return {
+    wind, powers, ribbons,
+    update(dt, camera) {
+      const P = env.player(); fx.detail = { high: 1, medium: 0.6, low: 0.35 }[env.quality?.()] ?? 1; fx.captain = { pos: P.pos, L: P.ship.recipe.length };
+      powers.update(dt, P, env.abilities); wind.update(dt, P, camera, env.raiders.list); ribbons.lay();
     },
   };
 }

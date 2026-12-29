@@ -2,6 +2,11 @@
 // direction it really points, and only tilts a little; the camera's direction picks which battery fires (bow,
 // port broadside, starboard broadside or stern), and the shots are glowing crystal bolts that take time to fly.
 import * as THREE from 'three';
+import { makeBattle, FIRE } from '../look/fx-battle.js';
+import { makeTrails, lagOf } from '../look/fx-trails.js';
+import { GLOW, SPARK, STAR } from '../look/fx.js';
+import { heightAt } from '../look/land.js';
+import { emit } from './events.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Long-focus chasers are fast, light and accurate; short-focus broadsides are heavy, slower and spread a little
@@ -58,71 +63,57 @@ export function clampToArc(want, axis, yawMax, pitchMax) {
   return horiz.multiplyScalar(Math.cos(pitch)).setY(Math.sin(pitch)).normalize();
 }
 
-// All the bolts in flight, for every ship, drawn as one batch of glowing streaks
-// The Captain's bolts burn gold, the raiders' burn red
+// All the bolts in flight, for every ship. The Captain's burn gold, the raiders' red: a white-hot core in a coloured
+// glow, with a thread of vapour behind (src/look/fx-trails.js). What a gun going off and a shot landing look like is in
+// src/look/fx-battle.js
 export const BOLT_COLORS = { player: 0xffb347, raider: 0xff4636 };
 export function makeBolts(scene, max = 400) {
-  const geo = new THREE.CylinderGeometry(0.22, 0.22, 1, 6, 1, true).rotateX(Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.InstancedMesh(geo, mat, max);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0; mesh.layers.set(1);
-  mesh.setColorAt(0, new THREE.Color()); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  scene.add(mesh);
-  // glows: the bolts' heads, muzzle flashes and bursts, in one batch of soft points
-  const GMAX = 900, gpos = new Float32Array(GMAX * 3), gcol = new Float32Array(GMAX * 3), gsize = new Float32Array(GMAX);
-  const ggeo = new THREE.BufferGeometry();
-  ggeo.setAttribute('position', new THREE.BufferAttribute(gpos, 3).setUsage(THREE.DynamicDrawUsage));
-  ggeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3).setUsage(THREE.DynamicDrawUsage));
-  ggeo.setAttribute('size', new THREE.BufferAttribute(gsize, 1).setUsage(THREE.DynamicDrawUsage));
-  const gmat = new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 500 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute float size; varying vec3 vC; uniform float uScale; void main() { vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(size * uScale / -mv.z, 420.0); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r), 2.0); if (a < 0.01) discard; gl_FragColor = vec4(vC * a, a); }',
-    vertexColors: true,
-  });
-  const glows = new THREE.Points(ggeo, gmat); glows.frustumCulled = false; glows.renderOrder = 4; glows.layers.set(1); scene.add(glows);
-
-  const bolts = [], sparks = [];
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), FWD = V(0, 0, 1);
-  const spark = (p, v, life, size, color) => { if (sparks.length < GMAX - max) sparks.push({ p: p.clone(), v: v.clone(), life, max: life, size, c: new THREE.Color(color) }); };
+  const battle = makeBattle(scene), { fx } = battle, trails = makeTrails(fx);
+  const bolts = [], STILL = V(0, 0, 0), at = V(0, 0, 0), dir = V(0, 0, 0);
+  const lin = (color) => { const c = new THREE.Color(color); return [c.r * 6, c.g * 6, c.b * 6]; };
+  // one loose spark (p, v, seconds, metres across, colour)
+  const spark = (p, v, life, size, color) => fx.glint(p, v, { kind: GLOW, life, size, to: size * 0.6, color: lin(color) });
   // kind: 'chaser' or 'broadside', or a ship's own version of one (its parts change the numbers: see makeGunnery)
-  function fire(from, dir, kind, owner, inherit) {
+  // late: how many seconds after the others this gun is seen to go off (the shot itself leaves at once); tall: how far she stands above her guns
+  function fire(from, dir, kind, owner, inherit, late = 0, tall = 3) {
     if (bolts.length >= max) return;
     const K = typeof kind === 'string' ? KINDS[kind] : kind, color = new THREE.Color(BOLT_COLORS[owner] ?? BOLT_COLORS.player);
     const d = dir.clone().add(V((Math.random() - 0.5) * K.spread * 2, (Math.random() - 0.5) * K.spread * 2, (Math.random() - 0.5) * K.spread * 2)).normalize();
-    bolts.push({ p: from.clone(), prev: from.clone(), v: d.multiplyScalar(K.speed).add(inherit ?? V(0, 0, 0)), life: K.life, K, owner, color, head: color.clone().lerp(new THREE.Color(0xffffff), 0.3) });
-    spark(from, inherit ?? V(0, 0, 0), 0.18, 9 * K.size, owner === 'raider' ? 0xff8a5a : 0xffd27a);
-    for (let i = 0; i < 4; i++) spark(from, d.clone().multiplyScalar(K.speed * 0.04).add(V((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6)), 0.5, 2.2, 0xff9a3a);
+    const n = d.clone(), b = { p: from.clone(), prev: from.clone(), v: d.multiplyScalar(K.speed).add(inherit ?? STILL), life: K.life, K, owner, color, late, age: 0, seen: from.clone() };
+    b.trail = trails.add(from, b.v, K.life, FIRE[owner] ?? FIRE.player, K.size, late);
+    bolts.push(b);
+    battle.muzzle(from, n, K.size, owner, inherit ?? STILL, late, tall);
   }
+  // a plain burst of light and sparks
   function burst(p, color = 0xffc070, n = 26, power = 1) {
-    spark(p, V(0, 0, 0), 0.5, 30 * power, color);
-    for (let i = 0; i < n; i++) spark(p, V(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(20 + Math.random() * 40 * power), 0.6 + Math.random() * 0.8, 2.5 + Math.random() * 3, i % 3 ? color : 0xffffff);
+    const c = lin(color); fx.glint(p, STILL, { kind: GLOW, life: 0.3, size: 7 * power, to: 10 * power, color: c });
+    for (let i = 0; i < n; i++) fx.glint(p, at.set(fx.rnd() - 0.5, fx.rnd() - 0.3, fx.rnd() - 0.5).normalize().multiplyScalar(12 + fx.rnd() * 30 * power), { kind: SPARK, life: 0.5 + fx.rnd() * 0.8, size: 0.06, drag: 1.5, fall: 6, color: c });
   }
   // move everything; `hit(bolt, a, b)` is asked for each bolt's path this frame and returns true when it hit something
-  function update(dt, hit, camera) {
+  function update(dt, hit) {
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i];
-      b.prev.copy(b.p); b.v.y -= G * dt; b.p.addScaledVector(b.v, dt); b.life -= dt;
-      if (b.life <= 0 || b.p.y < 0) { bolts.splice(i, 1); continue; }
-      if (hit(b, b.prev, b.p)) { burst(b.p); bolts.splice(i, 1); }
+      b.prev.copy(b.p); b.v.y -= G * dt; b.p.addScaledVector(b.v, dt); b.life -= dt; b.age += dt;
+      if (b.life <= 0 || b.p.y < 0) { if (b.p.y < 0) battle.splash(b.p, b.K.size, 0); trails.end(b.trail); bolts.splice(i, 1); continue; }
+      if (hit(b, b.prev, b.p)) { trails.end(b.trail); bolts.splice(i, 1); }
     }
-    for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.life -= dt; if (s.life <= 0) { sparks.splice(i, 1); continue; } s.p.addScaledVector(s.v, dt); s.v.multiplyScalar(1 - dt * 1.5); }
-    bolts.forEach((b, i) => {
-      const len = Math.min(14, b.v.length() * 0.03) * b.K.size;
-      q.setFromUnitVectors(FWD, sc.copy(b.v).normalize());
-      m4.compose(b.p.clone().addScaledVector(sc, -len / 2), q, V(b.K.size, b.K.size, len));
-      mesh.setMatrixAt(i, m4); mesh.setColorAt(i, b.color);
-    });
-    mesh.count = bolts.length; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-    let n = 0;
-    const put = (p, c, size) => { gpos.set([p.x, p.y, p.z], n * 3); gcol.set([c.r, c.g, c.b], n * 3); gsize[n] = size; n++; };
-    for (const b of bolts) put(b.p, b.head, 4.5 * b.K.size);
-    for (const s of sparks) { const k = s.life / s.max; put(s.p, s.c.clone().multiplyScalar(k), s.size * (0.6 + 0.4 * k)); }
-    ggeo.setDrawRange(0, n);
-    ggeo.attributes.position.needsUpdate = ggeo.attributes.color.needsUpdate = ggeo.attributes.size.needsUpdate = true;
-    if (camera) gmat.uniforms.uScale.value = camera.userData.pixelScale ?? 500;
+    for (const b of bolts) {
+      // a shot that goes into a hillside throws up earth once
+      if (!b.earth && b.p.y < 1500) { const h = heightAt(b.p.x, b.p.z); if (h > 0 && b.p.y < h) { b.earth = true; battle.splash(b.p, b.K.size, h); trails.end(b.trail); } }
+      if (b.age < b.late || b.earth) continue;
+      // past the Captain by a whisker: a ring of torn air, and a whistle for whoever makes sounds
+      if (b.owner === 'raider' && !b.passed && fx.captain) { const r = fx.captain.L * 0.5 + 14; if (b.p.distanceToSquared(fx.captain.pos) < r * r) { b.passed = true; emit('whistle', { at: b.p.clone(), owner: b.owner }); } }
+      const F = FIRE[b.owner] ?? FIRE.player, s = b.K.size, lag = lagOf(b.age, b.late); dir.copy(b.v).normalize(); at.copy(b.p).addScaledVector(b.v, -lag); b.seen.copy(at);
+      const len = Math.min(1, (b.age - b.late) * 12) * s;
+      fx.shine(at, b.v, SPARK, F[0] * 9, F[1] * 9, F[2] * 9, 0.34 * s, 0.034 * len);  // the coloured fire round it
+      fx.shine(at, b.v, SPARK, 15, 12.5, 9.5, 0.13 * s, 0.017 * len);                  // the white-hot shot itself
+      fx.shine(at, b.v, GLOW, F[0] * 3.4 + 0.3, F[1] * 3.4 + 0.12, F[2] * 3.4 + 0.06, 3.9 * s, 3.9 * s);
+      if (b.K.size > 1.3) fx.shine(at, b.v, STAR, F[0] * 1.6, F[1] * 1.6, F[2] * 1.6, 3.4 * s, 3.4 * s);
+    }
   }
-  return { fire, update, burst, spark, bolts };
+  // a shot landed on part of a ship (its speed, and whose it is)
+  const land = (p, part, b, ride, whose) => battle.land(p, part, b.v, b.K.size, ride ?? STILL, whose, b.owner);
+  return { fire, update, burst, spark, bolts, land, battle, fx };
 }
 
 // A ship's guns as its parts and skills make them: damage, reload, range (the bolt's speed), how far they tilt and
@@ -141,6 +132,10 @@ export function makeGunnery(ship, slow = 1, mods = {}, size = 1) {
   const B = gunsOf(ship), ready = { bow: 0, stern: 0, port: 0, starboard: 0 };
   const world = new THREE.Vector3(), dirW = new THREE.Vector3(), nm = new THREE.Matrix3();
   let K = kindsFor(mods, size);
+  // the guns of a side are seen to go off one after another, from the stern forwards, a little unevenly
+  // (only seen: see lagOf). That way round, sailing on, their smoke makes one long bank
+  const order = {}; for (const b in B) { const by = B[b].map((g, i) => i).sort((x, y) => B[b][x].p.z - B[b][y].p.z || y - x); order[b] = by.reduce((o, i, n) => { o[i] = n; return o; }, []); }
+  const lateness = (b, i) => (B[b].length < 2 ? 0 : (order[b][i] / (B[b].length - 1)) * Math.min(0.36, 0.035 * B[b].length) + ((i * 7) % 5) * 0.004);
   const reload = (b) => (B[b][0] ? K[B[b][0].kind].reload * slow : 1);
   return {
     B, ready, reload, haste: 1,
@@ -165,12 +160,12 @@ export function makeGunnery(ship, slow = 1, mods = {}, size = 1) {
       if (ready[b] > 0 || !B[b].length) return 0;
       ship.root.updateWorldMatrix(true, true); // where the ship is now, not where it was last drawn
       nm.getNormalMatrix(ship.body.matrixWorld);
-      for (const g of B[b]) {
+      B[b].forEach((g, i) => {
         world.copy(g.p).applyMatrix4(ship.body.matrixWorld);
         dirW.copy(g.d).applyMatrix3(nm).normalize();
         const k = K[g.kind], want = aim.clone().sub(world).normalize();
-        bolts.fire(world, clampToArc(want, dirW, k.yaw, k.pitch), k, owner, inherit);
-      }
+        bolts.fire(world, clampToArc(want, dirW, k.yaw, k.pitch), k, owner, inherit, lateness(b, i), ship.recipe.length * 0.1);
+      });
       ready[b] = reload(b);
       return B[b].length;
     },

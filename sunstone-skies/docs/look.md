@@ -13,6 +13,8 @@ many. The land is Chris's own 3D Aethermoor (the Tidemark world, `Thariea-system
 | `clouds.js` | The clouds and the shade they throw (`cloudShade`, `cloudVeil`, `shadowAt`) |
 | `land.js` | Aethermoor: its heights, ground and sea (`heightAt`, `kindAt`) |
 | `places.js` and `places-*.js` | What stands on it: towns, castles, altars, woods, and their shadows (`placeShade`). `node tools/places/look.mjs` takes pictures of them without the game |
+| `land-data.js`, `land-glsl.js`, `land-tiles.js`, `sea.js` | The land's heights and water for the game, what it's painted with, and the waves |
+| `fx*.js` | Fire, smoke, shots, wrecks, the wind, rain and birds |
 | `lens.js` | From light to a picture: brightness, glow, sunbeams, colour, clean edges |
 | `ao.js` | The soft shade where things come close together |
 | `stage.js` | Puts one picture together, in order |
