@@ -7,7 +7,7 @@
 //   makeGround() -> { tex, data }                    where the low mist likes to lie: the sea and the valleys
 import * as THREE from 'three';
 import { quad } from './quad.js';
-import { heightAt } from './land.js';
+import { heightAt } from './land-data.js';
 
 export const WEATHER = 26000, GROUND = { w: 30000, h: 22000 };
 const SHAPE = 128, DETAIL = 64, SMALL = 32;
