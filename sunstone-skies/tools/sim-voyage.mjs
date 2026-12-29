@@ -24,7 +24,7 @@
 //   keeps the nearest raider in its sights (broadside ships keep it abeam), fires, and uses its abilities; after a wave
 //   it puts in to port when hurt or after two waves, else flies on.
 // Build first: node tools/build.mjs game
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import * as P from '../src/game/progress.js';
 
 const root = new URL('..', import.meta.url).pathname;

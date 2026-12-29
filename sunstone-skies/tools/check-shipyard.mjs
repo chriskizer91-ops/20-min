@@ -6,7 +6,7 @@
 //   damage: the three sliders reach the ship; the garage: four slots, the fifth part refused, one kind of canvas;
 //   the power shares add up
 // Run: node tools/build.mjs shipyard && node tools/check-shipyard.mjs [folder]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;

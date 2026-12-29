@@ -19,12 +19,25 @@ export const LOWEST = 100;      // metres above the ground: about 330 ft
 const CLEAR = 125;              // the height she makes for over a rise, so she doesn't skim every bump
 const LOOK = [0, 60, 140, 240, 360, 500, 660, 840, 1040, 1260, 1500]; // how far ahead she looks, in metres
 const RISE = 34;                // the fastest she is ever lifted, in metres a second
-const ground = (x, z) => Math.max(0, heightAt(x, z));
+// tall things standing on the land (places.js): she flies over them as if they were hills, except from well below one
+// that floats, where she is kept under it
+let tall = [];
+export function setTall(sites) { tall = sites.filter((s) => s.base != null || s.top - Math.max(0, heightAt(s.x, s.z)) > 70).map((s) => ({ x: s.x, z: s.z, r: s.r + 25, top: s.top, base: s.base })); }
+let py = 1e9; // the height of the ship that's asking
+function ground(x, z) {
+  let h = Math.max(0, heightAt(x, z));
+  for (const s of tall) {
+    const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz;
+    // (LOWEST metres above every tip would be far too much: half that is clear of the flags)
+    if (d2 < s.r * s.r && s.top - LOWEST * 0.5 > h && !(s.base != null && py < s.base)) h = s.top - LOWEST * 0.5;
+  }
+  return h;
+}
 // How the land ahead asks her to fly: { rise: the climb it needs, in m/s; over: her height above the ground here; }
 const ahead = { rise: -1e9, over: 0, slow: 1 };
 export function lookAhead(pos, heading, turning, speed) {
   const v = Math.max(speed, 6); let x = pos.x, z = pos.z, rise = -1e9, last = 0;
-  ahead.over = pos.y - ground(x, z);
+  py = pos.y; ahead.over = pos.y - ground(x, z);
   for (const d of LOOK) {
     // along the curve she is flying, not only straight on
     const step = d - last, h = heading - turning * Math.min(d / v, 8) * 0.5; last = d;
@@ -106,7 +119,7 @@ export function makeFlyer(ship, stats, start, pace = 1, mods = {}) {
     if (lift > want) want = lift;
     s.vy += clamp((want - s.vy) * (1 - Math.exp(-dt * 2.2)), -14 * dt, 14 * dt); // a heavy ship: no jolts
     move(dt);
-    const least = LOWEST + ground(s.pos.x, s.pos.z);
+    py = s.pos.y; const least = LOWEST + ground(s.pos.x, s.pos.z);
     if (s.pos.y < least) { s.pos.y += Math.min(least - s.pos.y, Math.max(RISE * 1.5 * dt, (least - s.pos.y) * dt * 4)); if (s.vy < 0) s.vy = 0; }
     s.pos.y = Math.min(s.pos.y, THINNING);
     ship.root.position.y = s.pos.y;

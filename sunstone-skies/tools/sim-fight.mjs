@@ -2,7 +2,7 @@
 // fires, pointing at it (or, in a ship with broadsides, keeping it abeam), and reports how long each wave took and
 // how low the hull got. It plays on the game's own clock, so a few minutes of fighting take about a minute.
 // Run: node tools/build.mjs && node tools/sim-fight.mjs [skiff|cutter|brig|frigate] [waves]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 const root = new URL('..', import.meta.url).pathname;
 const ship = process.argv[2] ?? 'brig', waves = +(process.argv[3] ?? 4);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

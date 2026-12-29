@@ -1,6 +1,6 @@
 // yard-shots.mjs: pictures of the shipyard demo from set views, for checking the Frigate by eye.
 // Run: node tools/build.mjs shipyard && node tools/yard-shots.mjs [folder] [name:yaw,pitch,dist,setup ...]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;

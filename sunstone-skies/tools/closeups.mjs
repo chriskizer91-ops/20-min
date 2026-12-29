@@ -1,6 +1,6 @@
 // closeups.mjs: close pictures of one ship's details, for checking the model by eye.
 // Run: node tools/build.mjs && node tools/closeups.mjs brig [folder]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;

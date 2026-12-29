@@ -8,12 +8,17 @@ many. The land is Chris's own 3D Aethermoor (the Tidemark world, `Thariea-system
 | File | What it does |
 |---|---|
 | `light.js` | The light: sun or moon, sky colours, haze, night, storm. Every shader reads the same numbers (`U`). The looks: `golden` (Fair Winds), `ember` (Rough Air), `moon` (Black Sky) |
+| `atmosphere.js` | How sunlight spreads through the air: works out the sky for any hour |
 | `air.js` | The sky, stars and moon, and the haze between the eye and far things (`skyAt`, `withAir`) |
 | `clouds.js` | The clouds and the shade they throw (`cloudShade`, `cloudVeil`, `shadowAt`) |
 | `land.js` | Aethermoor: its heights, ground and sea (`heightAt`, `kindAt`) |
 | `places.js` and `places-*.js` | What stands on it: towns, castles, altars, woods, and their shadows (`placeShade`). `node tools/places/look.mjs` takes pictures of them without the game |
-| `lens.js` | From light to a picture: brightness, glow, colour |
+| `lens.js` | From light to a picture: brightness, glow, sunbeams, colour, clean edges |
+| `ao.js` | The soft shade where things come close together |
 | `stage.js` | Puts one picture together, in order |
+| `pace.js` | How many dots are drawn, so it stays smooth |
+| `speed.js` | The settings' speed test |
+| `film.js` | Finished pictures out of many, for films and photos (`docs/film.md`) |
 | `quad.js` | A shader over the whole picture |
 
 ## The rules everything keeps to
@@ -33,6 +38,15 @@ many. The land is Chris's own 3D Aethermoor (the Tidemark world, `Thariea-system
    there with a six-ship fight on screen: 16 ms for all of it. Rough shares: clouds 4 ms, land and sea 3, places and
    woods 2, ships 2, smoke and fire 1, lens 2. `medium` and `low` cost clearly less.
 7. **No banding, no popping, no crawling.** Look at two moments a little apart, not just one picture.
+
+8. **High, medium, low.** `stage.quality`, or `U.uQuality` (2, 1, 0) in any shader. A part with a `setQuality(q)` is
+   told when it changes. The picture's size in dots changes too while flying (`U.uRes`): never take it from the canvas.
+
+## The lens
+
+What can be set on it (`lens.glow = 0.5` and so on): `light` (by hand, 1), `glow`, `shafts`, `flare`, `grain`, `sharpen`
+(1 is as meant). The lens's eye opens and closes by itself, slowly, by the game's clock, between about a third darker
+and a quarter brighter; `usual` in `lens.js` says how bright each time of day normally is.
 
 ## Looking at it
 

@@ -1,7 +1,7 @@
 // map-shots.mjs: pictures of Aethermoor from the air, for checking the ground by eye: over the central city from
 // cruising height, low over the western woods, along the coast of the Hearthsea, and the big map.
 // Run: node tools/build.mjs game && node tools/map-shots.mjs [folder]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;

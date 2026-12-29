@@ -29,7 +29,7 @@ process.on('exit', give); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, (
 (async()=>{
   await take();
   const env={...process.env,__EGL_VENDOR_LIBRARY_FILENAMES:'/usr/share/glvnd/egl_vendor.d/50_mesa.json',LIBGL_ALWAYS_SOFTWARE:'1',EGL_PLATFORM:'surfaceless',LP_NUM_THREADS:'2'};
-  const b=await chromium.launch({env,args:process.env.SWIFT?['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']:['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']});
+  const b=await chromium.launch({env,executablePath:[process.env.CHROME_PATH,'/opt/pw-browsers/chromium'].find((p)=>p&&fs.existsSync(p)),args:process.env.SWIFT?['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']:['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']});
   const p=await b.newPage({viewport:{width:W,height:H}});
   p.on('pageerror',e=>console.log('PAGEERR',e.message)); p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.type(),m.text().slice(0,1200));});
   let t=Date.now(); await p.goto('file://'+require('path').resolve(file));

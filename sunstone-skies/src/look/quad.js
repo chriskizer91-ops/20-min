@@ -1,4 +1,5 @@
 // quad.js: a shader over the whole picture. quad(fragment, uniforms, options) -> { material, draw(renderer, target) }
+// and sheet(w, h, options): a picture to draw into, in half floats, without a depth of its own.
 import * as THREE from 'three';
 
 const geo = new THREE.BufferGeometry();
@@ -13,10 +14,13 @@ export function quad(fragmentShader, uniforms = {}, options = {}) {
   const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(mesh);
   return {
-    material, mesh,
+    material, mesh, u: material.uniforms,
     draw(renderer, target = null, clear = false) {
       const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = clear;
       renderer.setRenderTarget(target); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.autoClear = auto;
     },
   };
 }
+// options are three.js's own (type, format, count, ...); sharp: no blending between dots when it's read
+export const sheet = (w, h, { sharp = false, ...o } = {}) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), {
+  type: THREE.HalfFloatType, depthBuffer: false, minFilter: sharp ? THREE.NearestFilter : THREE.LinearFilter, magFilter: sharp ? THREE.NearestFilter : THREE.LinearFilter, ...o });

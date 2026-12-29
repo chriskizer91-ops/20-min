@@ -1,6 +1,6 @@
 // game-shots.mjs: pictures of the game flying the levelled-up Frigate: in a fight with a raider Frigate alongside,
 // and close to that raider; then the Captain's Man-o'-war with a raider Galleon and Man-o'-war, for checking by eye. Run: node tools/build.mjs game && node tools/game-shots.mjs [folder]
-import { chromium } from 'playwright';
+import { browser as chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;

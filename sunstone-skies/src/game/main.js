@@ -21,7 +21,7 @@ import { makePlaces } from '../look/places.js';
 import { makeLens } from '../look/lens.js';
 import { makeStage } from '../look/stage.js';
 import { makeInput } from './input.js';
-import { makeFlyer } from './flight.js';
+import { makeFlyer, setTall } from './flight.js';
 import { makeBolts, makeGunnery, batteryFor, BATTERY_NAMES, intercept } from './guns.js';
 import { makeRaiders } from './raiders.js';
 import { hitZones, firstHit } from './damage.js';
@@ -71,7 +71,9 @@ async function main() {
   // how it all looks (src/look/): one light for everything, the sky, the land and sea, the clouds, and the lens
   const light = makeLight(scene), clouds = makeClouds(renderer), lens = makeLens(renderer), stage = makeStage(renderer, scene, camera, { clouds, lens });
   const reflections = makeReflections(renderer, scene), sun = light.sun;
-  scene.add(makeSky(), land.group, places.group);
+  scene.add(makeSky(), land.group, places.group); setTall(places.sites);
+  for (const part of [clouds, land, places]) stage.onQuality((q) => part.setQuality?.(q)); // high, medium or low (the settings)
+  stage.picture(settings.picture); on('settings', (s) => stage.picture(s.picture)); on('pause', (p) => stage.pace.rest(p.paused));
   let relit = -1e9;
   // the light, the clouds and the land for this moment
   function look(dt) {
@@ -79,8 +81,17 @@ async function main() {
     light.clear += (clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
     light.update(dt, player.pos);
     clouds.update(dt, camera, player.pos); land.update(camera, dt); places.update(camera, dt);
-    if (time - relit > 0.5 && light.turned()) { relit = time; reflections.update(); }
+    if ((paused || time - relit > 0.5) && light.turned()) { relit = time; reflections.update(); }
   }
+
+  // each chart has its own sky, and the day moves on in it from a voyage's first wave to its last
+  function skyFor(seconds) {
+    if (W.mode !== 'campaign') { if (light.name !== 'golden') light.go('golden', seconds); return; }
+    const at = P.on(cap), k = Math.min(1, (at.wave - 1) / Math.max(1, P.wavesIn(at.voyage) - 1)), want = LOOK_FOR[cap.chart];
+    if (light.name !== want) light.go(want, seconds, k); else light.day(k, seconds);
+  }
+  on('wave', (e) => { if (!e.reinforcements && W.mode === 'campaign') skyFor(25); });
+  on('mode', (e) => { if (e.mode === 'flight' && W.mode === 'campaign') skyFor(6); });
 
   const bolts = makeBolts(scene), smoke = makeSmoke(scene), ward = makeWard(scene);
   const raiders = makeRaiders(scene, art, bolts, fart);
@@ -324,7 +335,7 @@ async function main() {
     if (player) scene.remove(player.ship.root);
     setPower('yours'); cam.yaw = 0; cam.pitch = 0.2; region = ''; player = null; fly(cap.ship);
     director.begin(mode);
-    light.go(mode === 'campaign' ? LOOK_FOR[cap.chart] : 'golden', 0);
+    skyFor(0);
     abilities.reset(); updatePurse(); frameView(); input.flush();
     emit('mode', { mode: W.state === 'port' ? 'port' : 'flight' });
   }
@@ -374,9 +385,9 @@ async function main() {
   const board = makeBoard({ gunnery: () => gunnery, player: () => player, locked: () => locked, reach: () => reach, battery: () => batteryFor(cam.yaw),
     flying: () => flying() && !paused && W.mode !== 'explore',
     foes: () => raiders.list.filter((r) => !r.f.down).map((r) => ({ at: Math.atan2(r.f.pos.x - player.pos.x, r.f.pos.z - player.pos.z) - player.heading, locked: r === locked })) });
-  const photo = makePhoto({ camera, renderer, scene, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
+  const photo = makePhoto({ camera, renderer, scene, stage, light, lens, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
   const guide = makeGuide({ player: () => player, cam, flying: () => flying() && !paused && !photo.on });
-  const settingsPanel = makeSettingsPanel({ pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
+  const settingsPanel = makeSettingsPanel({ stage, land, renderer, pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
   const explore = makeExplore({ scene, camera, player: () => player, exploring: () => W.mode === 'explore' && flying() && !photo.on, paused: () => paused });
   for (const b of document.querySelectorAll('#power [data-power]')) b.addEventListener('click', () => setPower(b.dataset.power));
   // Esc opens the settings, unless it's the Esc that lets the mouse go from the view (the photo camera and the settings
@@ -550,7 +561,7 @@ async function main() {
   // one step of the game: controls, flying, the raiders, the camera, the guns, the shots, the HUD
   function tick(dt) {
     // paused (the settings, the photo camera): nothing moves; the photo camera can still fly round
-    if (paused) { photo.frame(); return; }
+    if (paused) { photo.frame(); if (photo.on) look(0); return; }
     time += dt;
     const inp = held ?? input.read();
     if (atTitle()) { titleTick(dt); return; }
@@ -636,7 +647,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    TITLE, sound, board, photo, guide, settingsPanel, explore, land, places, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    TITLE, sound, board, photo, guide, settingsPanel, explore, land, places, light, clouds, lens, stage, look, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)
