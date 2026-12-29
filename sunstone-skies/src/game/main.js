@@ -17,6 +17,7 @@ import { U, makeLight, LOOK_FOR } from '../look/light.js';
 import { makeSky, makeReflections } from '../look/air.js';
 import { makeClouds } from '../look/clouds.js';
 import { makeLand } from '../look/land.js';
+import { makePlaces } from '../look/places.js';
 import { makeLens } from '../look/lens.js';
 import { makeStage } from '../look/stage.js';
 import { makeInput } from './input.js';
@@ -63,18 +64,18 @@ async function main() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 70000);
   const [land, art] = await Promise.all([makeLand(renderer), loadShipArt(renderer)]);
-  const fart = fleetArt(art);
+  const fart = fleetArt(art), places = await makePlaces(renderer); // after the land: it stands on it
   // how it all looks (src/look/): one light for everything, the sky, the land and sea, the clouds, and the lens
   const light = makeLight(scene), clouds = makeClouds(renderer), lens = makeLens(renderer), stage = makeStage(renderer, scene, camera, { clouds, lens });
   const reflections = makeReflections(renderer, scene), sun = light.sun;
-  scene.add(makeSky(), land.group);
+  scene.add(makeSky(), land.group, places.group);
   let relit = -1e9;
   // the light, the clouds and the land for this moment
   function look(dt) {
     U.uTime.value = time;
     light.clear += (clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
     light.update(dt, player.pos);
-    clouds.update(dt, camera, player.pos); land.update(camera, dt);
+    clouds.update(dt, camera, player.pos); land.update(camera, dt); places.update(camera, dt);
     if (time - relit > 0.5 && light.turned()) { relit = time; reflections.update(); }
   }
 
@@ -538,7 +539,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    sound, board, photo, guide, settingsPanel, explore, land, places, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)
