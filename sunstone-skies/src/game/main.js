@@ -402,6 +402,7 @@ async function main() {
     const w = $('warn');
     if (player.down) w.hidden = true;
     else if (player.frac('crystals') < 0.5) { w.hidden = false; w.textContent = 'The crystals are cracked: she\'s sinking'; }
+    else if (player.lifted && player.vy > 4) { w.hidden = false; w.textContent = 'High ground ahead: she\'s lifting over it'; }
     else if (player.pos.y > THINNING - 350) { w.hidden = false; w.textContent = 'Nearing the Thinning: the crystals can\'t lift you higher'; }
     else if (Math.abs(player.pos.x) > MAP.w / 2 + 1500 || Math.abs(player.pos.z) > MAP.h / 2 + 1500) { w.hidden = false; w.textContent = 'Open sea: Aethermoor is behind you'; }
     else w.hidden = true;
