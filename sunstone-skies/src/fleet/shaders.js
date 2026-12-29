@@ -134,8 +134,8 @@ const FRAG_HEAD = /* glsl */`
     float facet = 0.62 + 0.76 * fract(dot(n, vec3(3.1, 1.7, 4.3)) + vOne), breath = 0.92 + 0.08 * sin(uTime * 2.4 + vOne * 30.0);
     float heart = pow(round_, 5.0) * (1.0 - smoothstep(0.10, 0.80, up)) * smoothstep(-0.10, 0.16, up) * (0.45 + 0.75 * shard);
     vec3 deep = uGemCol * uGemCol * uGemCol, mid = uGemCol, hot = mix(uGemCol, vec3(1.0, 0.80, 0.50), 0.5);
-    vec3 c = deep * 0.30 * facet + mid * (0.10 + 1.25 * shard * shard * facet) * mix(0.75, 1.15, round_) * mix(1.15, 0.65, up) + hot * (heart * 5.0 + vein * 0.55 * facet);
-    float edge = pow(1.0 - abs(dot(v, n)), 3.0); c += mid * edge * 0.45;
+    vec3 c = deep * 0.30 * facet + mid * (0.10 + 1.25 * shard * shard * facet) * mix(0.75, 1.15, round_) * mix(1.15, 0.65, up) + hot * (heart * 4.0 + vein * 0.55 * facet);
+    float edge = pow(max(0.0, 1.0 - abs(dot(v, n))), 3.0); c += mid * edge * 0.45;
     return c * heat * breath * mix(1.0, 0.8, uNight);
   }
 `;
@@ -195,14 +195,15 @@ const SURFACE_F = /* glsl */`
     sGlow = mix(lit, vec3(0.30, 0.13, 0.55) * pow(0.5 + 0.5 * sin(uTime * 9.0 + vRest.y * 6.0 + tag * 40.0), 12.0) * 0.5, dead); sAo = mix(1.0, sAo, 0.5);
   } else if (kind == 5.0) { // ---------- the conduits ----------
     float share = tag < 0.17 ? uPow.x : tag < 0.5 ? uPow.y : uPow.z, pulse = pow(0.5 + 0.5 * sin(vUv2.x * 6.2831 - uTime * (1.5 + share * 9.0)), 5.0);
-    diffuseColor.rgb = uGemCol * 0.05; sRough = 0.12; sBump = vec2(0.0); sGlow = uGemCol * (0.10 + share * 1.5) * (0.10 + pulse * 1.9) * smoothstep(0.0, 0.25, uCrystal) * mix(0.8, 0.65, night) + vec3(1.0, 0.7, 0.4) * pow(pulse, 4.0) * share * 1.2 * step(0.02, uCrystal);
+    float f = abs(dot(normalize(vNormal), normalize(vViewPosition))), swirl = 0.55 + 0.9 * smoothstep(0.3, 0.7, G.y) * (0.5 + 0.5 * sin(vUv2.x * 40.0 + vUv2.y * 12.6 - uTime * 3.0));
+    diffuseColor.rgb = uGemCol * 0.03; sRough = 0.10; sBump = vec2(0.0); sGlow = uGemCol * (0.12 + 0.88 * f * f * f) * swirl * (0.14 + share * 1.9) * (0.16 + pulse * 2.0) * smoothstep(0.0, 0.25, uCrystal) * mix(0.8, 0.65, night) + vec3(1.0, 0.7, 0.4) * pow(pulse, 4.0) * f * f * share * 1.6 * step(0.02, uCrystal);
   } else if (kind == 4.0) { // ---------- lantern glass ----------
     diffuseColor.rgb = uLampCol * 0.10; sRough = 0.12; sBump *= 0.3; float f = abs(dot(normalize(vNormal), normalize(vViewPosition)));
     sGlow = mix(uLampCol, vec3(1.0, 0.72, 0.42), 0.25 * f * (1.0 - uDark)) * (0.35 + 0.65 * f * f) * flick * mix(0.95 + 0.6 * uStorm, 5.5, night);
   } else if (kind == 6.0) { // ---------- windows, hatches, furnace doors ----------
     diffuseColor.rgb = tex * (0.8 + 0.4 * G.x); sRough = B.b; sMetal = (1.0 - smoothstep(0.52, 0.70, B.b)) * smoothstep(0.20, 0.30, B.b); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.55, 0.42), sMetal);
     float glass = 1.0 - smoothstep(0.20, 0.30, B.b); diffuseColor.rgb *= 1.0 - 0.8 * max(glass, B.a);
-    { float room = 0.45 + 0.9 * fract(sin(dot(floor(vRest * vec3(0.8, 0.5, 0.8)), vec3(12.9, 78.2, 37.7))) * 43758.5); sGlow = uLampCol * B.a * flick * room * mix(0.42 + 0.5 * uStorm, 3.0, night); } sBump *= 0.9;
+    { float room = 0.45 + 0.9 * fract(sin(dot(floor(vRest * vec3(0.8, 0.5, 0.8)), vec3(12.9, 78.2, 37.7))) * 43758.5); sGlow = uLampCol * B.a * flick * room * mix(0.42 + 0.4 * uStorm, 2.0, night); } sBump *= 0.9;
   } else {
     diffuseColor.rgb = own * tex; float cavity = A.a;
     if (kind == 1.0) { // ---------- the hull's planks (or plates) ----------
@@ -216,9 +217,9 @@ const SURFACE_F = /* glsl */`
       float low = smoothstep(0.25, 0.85, deep + (G.y - 0.5) * 0.35); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.56, 0.48) + vec3(0.004, 0.006, 0.003), low * 0.8);
       float salt = smoothstep(0.72, 1.0, G.z * 0.5 + G.y * 0.6) * (1.0 - s); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.4))) + vec3(0.03, 0.028, 0.025), salt * 0.35);
     } else if (kind == 2.0) { // ---------- metal: polish where hands and weather reach it, patina and rust where they don't ----------
-      float hid = clamp((1.0 - sAo) * 0.9 + (0.55 - cavity) * 0.5, 0.0, 1.0); float age = layer == 7.0 ? B.a * 0.85 : smoothstep(0.52, 0.90, B.a * 0.72 + hid * 0.75 + (G.y - 0.5) * 0.5 + (run - 0.5) * 0.2);
+      float hid = clamp((1.0 - sAo) * 0.9 + (0.55 - cavity) * 0.5, 0.0, 1.0); float age = layer == 7.0 ? B.a * 0.85 : smoothstep(0.50, 1.10, B.a * 0.62 + hid * 0.85 + (G.y - 0.5) * 0.35 + (run - 0.5) * 0.2);
       bool iron = own.r < own.b * 1.3; vec3 old = iron ? vec3(0.115, 0.042, 0.017) * (0.6 + G.y) : mix(vec3(0.045, 0.032, 0.018), vec3(0.042, 0.085, 0.066), smoothstep(0.55, 0.85, G.x) * 0.8);
-      sRough = clamp(sRough + (B.b - 0.42) * 0.6 + age * 0.35, 0.16, 0.95); diffuseColor.rgb = mix(diffuseColor.rgb, old * (0.7 + 0.6 * tex.r), age * (iron ? 0.75 : 0.82)); sMetal *= 1.0 - age * 0.85;
+      sRough = clamp(sRough + (B.b - 0.42) * 0.6 + age * 0.35, 0.16, 0.95); diffuseColor.rgb = mix(diffuseColor.rgb, old * (0.7 + 0.6 * tex.r), age * (iron ? 0.75 : 0.82)); sMetal *= 1.0 - age * 0.85; if (layer != 7.0) sBump *= 0.45;
     } else if (kind == 3.0) { // ---------- rope ----------
       sRough = 0.92; sBump *= (1.0 - smoothstep(0.02, 0.25, strand)); sAo = 0.85;
     } else if (kind == 8.0) { // ---------- the crew ----------
@@ -253,7 +254,7 @@ const LIGHT_F = /* glsl */`
     IncidentLight q = l; q.color *= sShade; RE_Direct_Physical(q, p, n, v, cn, m, o);
     #ifdef CLOTH
       float back = clamp(-dot(n, l.direction) * 0.85 + 0.15, 0.0, 1.0), ahead = pow(clamp(dot(-v, l.direction), 0.0, 1.0), 4.0); vec3 tone = m.diffuseColor / max(max(m.diffuseColor.r, m.diffuseColor.g), max(m.diffuseColor.b, 0.05));
-      o.directDiffuse += q.color * back * sThin * m.diffuseColor * mix(vec3(1.0), tone * vec3(1.0, 0.82, 0.60), 0.8) * (0.36 + 1.05 * ahead);
+      o.directDiffuse += q.color * back * sThin * m.diffuseColor * mix(vec3(1.0), tone * vec3(1.0, 0.76, 0.46), 0.95) * (0.36 + 0.95 * ahead);
     #endif
   }
   #undef RE_Direct
@@ -264,7 +265,7 @@ const AMBIENT_F = /* glsl */`
   { vec3 wn = inverseTransformDirection(geometryNormal, viewMatrix);
     irradiance *= 2.2 * sAo;
     #ifdef CLOTH
-      irradiance = irradiance * 0.75 + (hemisphereLights[0].skyColor + hemisphereLights[0].groundColor) * 0.28; // the sky's light comes through it as well
+      irradiance = irradiance * 0.65 + (hemisphereLights[0].skyColor + hemisphereLights[0].groundColor) * 0.28; // the sky's light comes through it as well
     #endif
     irradiance += sLit * 3.1416;
     vec3 rv = reflect(-geometryViewDir, geometryNormal), wr = inverseTransformDirection(normalize(mix(rv, geometryNormal, material.roughness * material.roughness)), viewMatrix);

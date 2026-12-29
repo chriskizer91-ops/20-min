@@ -85,7 +85,7 @@ const PAINT = /* glsl */`
       // hammered: the nearest of a scatter of shallow dents
       vec2 q = p * 14.0, i = floor(q); float d = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), w = mod(i + o, 14.0); d = min(d, length(i + o + vec2(h2(w), h2(w + 31.0)) - q)); }
       float pit = smoothstep(0.66, 0.86, n(p * 60.0, vec2(60.0)));
-      c = vec3(0.82 + 0.36 * b) * (1.0 - pit * 0.3) * (0.93 + 0.14 * f * g); h = 0.5 + d * 0.32 - pit * 0.18 + (a - 0.5) * 0.3; r = clamp(0.35 + 0.42 * (a - 0.35) + 0.12 * f + pit * 0.2, 0.0, 1.0); m = clamp(a * 0.75 + b * 0.5 - 0.12 + pit * 0.2, 0.0, 1.0);
+      c = vec3(0.82 + 0.36 * b) * (1.0 - pit * 0.12) * (0.93 + 0.14 * f * g); h = 0.5 + d * 0.32 - pit * 0.08 + (a - 0.5) * 0.3; r = clamp(0.35 + 0.42 * (a - 0.35) + 0.12 * f + pit * 0.2, 0.0, 1.0); m = clamp(a * 0.75 + b * 0.5 - 0.12 + pit * 0.2, 0.0, 1.0);
     } else if (uLayer == 4) {
       float row = floor(p.y * 2.0), y = fract(p.y * 2.0), x = fract(p.x * 2.0 + row * 0.5), col = floor(p.x * 2.0 + row * 0.5), t = h2(vec2(mod(col, 2.0), row) + 3.0);
       vec2 e = vec2(min(x, 1.0 - x) * 1.6, min(y, 1.0 - y) * 0.8); float d = min(e.x, e.y), gap = smoothstep(0.006, 0.026, d);

@@ -26,7 +26,7 @@ const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix
 
 export class RigBatch {
   // still: a far-off ship's parts never move, so they all join the fixed meshes. surfaces: what each key is made of
-  constructor({ still = false, surfaces }) { this.parts = new Map(); this.names = ['fixed']; this.still = still; this.surfaces = surfaces; this.count = 0; this.zones = {}; }
+  constructor({ still = false, surfaces }) { this.parts = new Map(); this.names = ['fixed']; this.still = still; this.surfaces = surfaces; this.count = 0; this.zones = {}; this.triangles = {}; }
   // a channel's number, made on first use
   ch(name) { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); } if (i >= CHANNELS) throw new Error('too many channels'); return i; }
   // key: what it's made of; matrix: where the piece goes (in the ship's frame);
@@ -50,7 +50,7 @@ export class RigBatch {
     G.pos.n = G.nor.n = k;
     const index = g.index, ni = index ? index.count : count, idx = G.index.room(ni);
     for (let i = 0; i < ni; i++) idx[G.index.n + i] = first + (index ? index.array[i] : i);
-    G.index.n += ni;
+    G.index.n += ni; this.triangles[key] = (this.triangles[key] ?? 0) + ni / 3;
     const layer = this.lay(S, g, G, o, piece);
     // the piece's colour (its square root: finer steps in the dark), what it's made of, and room for the baked light
     const c = o.color ?? S.color, col = G.col.room(count * 4), surf = G.surf.room(count * 4), extra = G.extra.room(count * 4), C = S.tint ? A.color : null, jitter = S.even ? 1 : tone;

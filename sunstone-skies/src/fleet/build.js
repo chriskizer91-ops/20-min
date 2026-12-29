@@ -87,7 +87,7 @@ export function fleetModel(R, level, fart, colours = COLOURS.captain) {
   crew(hull, batch, R, q, colours);
 
   const parts = batch.build((groups) => bakeLight(groups, { length: R.length, glows, lights, level }));
-  return { R, level, q, hull, colours, parts, names: batch.names, points: batch.points(), glows: glowGeometry(glows, colours), embers: level === 'far' ? null : emberGeometry(embers, level === 'full' ? 14 : 5) };
+  return { R, level, q, hull, colours, parts, names: batch.names, counts: batch.triangles, points: batch.points(), glows: glowGeometry(glows, colours), embers: level === 'far' ? null : emberGeometry(embers, level === 'full' ? 14 : 5) };
 }
 
 // One ship from a model: its own materials (so its own damage and power), its own working parts. motion: false
@@ -142,8 +142,7 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
     stats.drawCalls = meshes.filter((m) => m.visible).length + 1 + (sparks ? 1 : 0);
     return fitted;
   }
-  const stats = { triangles: 0, drawCalls: 0, parts: {} };
-  for (const m of meshes) stats.parts[m.name] = (stats.parts[m.name] ?? 0) + m.userData.triangles;
+  const stats = { triangles: 0, drawCalls: 0, parts: model.counts };
   fit(fits);
 
   function fire(battery) { if (battery in now.kick) now.kick[battery] = 1; }
@@ -188,7 +187,8 @@ export function fleetShip(model, fart, { fits, motion = true } = {}) {
       const lid = smooth(0, 1, now.lids[s]), run = smooth(0, 1, now.run[s]), kick = Math.pow(now.kick[s], 2.2);
       rig.set(`lids:${s}`, -2.05 * lid);
       const ph = R.ports?.h ?? 1;
-      rig.set(`guns:${s}`, 0, -(1 - run) * ph * 1.03 - kick * ph * 0.36);
+      const back = q.level === 'full' && fitted.longFocus ? 1.55 : 1.03; // long barrels come further in, so the lids can shut
+      rig.set(`guns:${s}`, 0, -(1 - run) * ph * back - kick * ph * 0.36);
     }
     for (const b of ['bow', 'stern']) rig.set(`guns:${b}`, 0, -Math.pow(now.kick[b], 2.2) * 0.38 * R.kit);
     // swivel guns on the rails kick back when their side fires, and are always ready
