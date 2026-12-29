@@ -2,6 +2,7 @@
 // the flight guide. The game says what happened (emit) and doesn't need to know who's listening (on).
 //   shot     { owner: 'player' | 'raider', battery, count, pos }     a battery fired
 //   hit      { owner, target: 'enemy' | 'player', part, damage, at } a shot landed (part: hull, sails or crystals)
+//   whistle  { at, owner }                                            a raider's shot just missed the Captain
 //   sunk     { id, captain, how, pos }                                a raider went down
 //   ability  { id }                                                  the Captain used an ability
 //   wave     { reinforcements }                                       raiders are coming in
