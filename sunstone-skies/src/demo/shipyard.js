@@ -11,7 +11,10 @@ import { buildFleetShip, NO_FIT } from '../fleet/build.js';
 import { ELEVATE } from '../fleet/guns.js';
 import { FLEET } from '../fleet/index.js';
 import { gunsOf, makeBolts } from '../game/guns.js';
-import { makeSmoke } from '../game/effects.js';
+import { makeSmoke, fxReady } from '../game/effects.js';
+import { U } from '../look/light.js';
+import '../look/clouds.js';
+import { makeLens } from '../look/lens.js';
 import { SUN, makeSky, makeClouds, makePeaks } from './sunset.js';
 import { PARTS, SLOTS } from '../game/progress.js';
 
@@ -30,8 +33,7 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NoToneMapping; // the game's own lens does that
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -51,8 +53,22 @@ async function main() {
   const fill = new THREE.DirectionalLight(0x8f9cff, 0.55);
   scene.add(hemi, sun, sun.target, fill);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 70000);
+  // the shots, smoke and glows are the game's, which draws them last and reads the clouds and the depth of the picture.
+  // Here there are none of those: a clear sky, nothing in front, no haze
+  const flat = (...v) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
+  camera.layers.enableAll(); for (const l of [hemi, sun, fill]) l.layers.enableAll();
+  U.uCloudTex.value = flat(0, 0, 0, 255); U.uCloudDist.value = flat(255, 255, 255, 255); U.uCloudShadow.value = flat(255, 255, 255, 255); U.uDepth.value = flat(255, 255, 255, 255);
+  // drawn as light first, then through the lens, like the game
+  const lens = makeLens(renderer), size = new THREE.Vector2(); let light = null;
+  function picture() {
+    renderer.getDrawingBufferSize(size);
+    if (!light || light.width !== size.x || light.height !== size.y) { light?.dispose(); light = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }); U.uRes.value.copy(size); lens.resize(size.x, size.y); }
+    U.uCamPos.value.setFromMatrixPosition(camera.matrixWorld); U.uNearFar.value.set(camera.near, camera.far);
+    renderer.setRenderTarget(light); renderer.render(scene, camera); renderer.setRenderTarget(null); lens.render(light.texture);
+  }
+  U.uAirDist.value = 1e9; U.uSun.value.copy(SUN); U.uSunCol.value.set(2.4, 1.5, 0.9); U.uAmbUp.value.set(0.42, 0.40, 0.62); U.uAmbDn.value.set(0.40, 0.27, 0.30);
 
-  const art = await loadShipArt(renderer), fart = fleetArt(art);
+  const [art] = await Promise.all([loadShipArt(renderer), fxReady]), fart = fleetArt(art);
   // each ship is built when first wanted, and kept; so is its old self
   const built = new Map(), olds = new Map();
   const shipOf = (id) => { if (!built.has(id)) built.set(id, buildFleetShip(FLEET.find((R) => R.id === id), 'full', fart)); return built.get(id); };
@@ -180,7 +196,6 @@ async function main() {
       if (ship.fitted.highAngle) wd.y += Math.sin(ELEVATE);
       if (ship.fitted.longFocus) wp.addScaledVector(wd, 1.2 * ship.recipe.kit);
       bolts.fire(wp, wd.normalize(), g.kind, 'player', null);
-      for (let i = 0; i < 3; i++) smoke.emit(wp.clone().addScaledVector(wd, 1 + i * 1.2), wd.clone().multiplyScalar(6 - i * 1.5).add({ x: 0, y: 0.6, z: 0 }), 2.2 + Math.random(), 1.2, 5 + i * 1.5, 0.85, 0.55);
     }
   }
   const health = (k) => slider(`d-${k}`, `o-${k}`, (v) => { C.damage[k] = 1 - v / 100; return `${v}%`; });
@@ -261,7 +276,7 @@ async function main() {
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     tick(dt);
-    renderer.render(scene, camera);
+    picture();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
