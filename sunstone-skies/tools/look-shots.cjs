@@ -32,8 +32,10 @@ process.on('exit', give); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, (
   const b=await chromium.launch({env,executablePath:[process.env.CHROME_PATH,'/opt/pw-browsers/chromium'].find((p)=>p&&fs.existsSync(p)),args:process.env.SWIFT?['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']:['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']});
   const p=await b.newPage({viewport:{width:W,height:H}});
   p.on('pageerror',e=>console.log('PAGEERR',e.message)); p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.type(),m.text().slice(0,1200));});
+  // the game's own drawing loop is held still: only the pictures asked for are drawn
+  await p.addInitScript(()=>{window.requestAnimationFrame=()=>1;});
   let t=Date.now(); await p.goto('file://'+require('path').resolve(file));
-  await p.waitForFunction(()=>window.__game?.ready||!document.getElementById('error').hidden,null,{timeout:300000});
+  await p.waitForFunction(()=>window.__game?.ready||!document.getElementById('error').hidden,null,{timeout:300000,polling:200});
   console.log('open',Date.now()-t,'ms', await p.evaluate(()=>{const gl=__game.renderer.getContext();const x=gl.getExtension('WEBGL_debug_renderer_info');return gl.getParameter(x.UNMASKED_RENDERER_WEBGL)+' '+(document.getElementById('error').textContent||'')}));
   const names=(only&&only!=='all'?only.split(','):Object.keys(S)); let begun=false;
   for(const n of names){const s=S[n]; t=Date.now();
@@ -42,11 +44,11 @@ process.on('exit', give); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, (
     if(look)await p.evaluate(l=>{const g=window.__game;g.light.set(l);g.step(.6,{});},look);
     await p.evaluate(h=>{let st=document.getElementById('nohud')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'nohud'}));st.textContent=h?'#help,#guide{display:none!important}':'body>*:not(#stage){display:none!important}';},s.hud);
     await p.evaluate(()=>{window.__game.pause?.(true)}).catch(()=>{});
-    await p.evaluate(()=>new Promise(r=>{let i=0;const f=()=>++i>4?r():requestAnimationFrame(f);f();}));
+    // a few pictures one after another, so what's built up over time (soft clouds, the lens's eye) has settled
+    await p.evaluate(n=>{const g=window.__game;document.body.classList.add('ready');g.lens.cut?.();for(let i=0;i<n;i++)g.stage.render();},+(process.env.DRAWS||4));
     await p.screenshot({path:`${out}/${n}.png`,timeout:300000});
-    const info=await p.evaluate(()=>{const i=__game.renderer.info.render;return {calls:i.calls,tris:i.triangles};});
-    await p.evaluate(()=>{window.__game.pause?.(false)}).catch(()=>{});
-    console.log(n,Date.now()-t,'ms',JSON.stringify(info));
+        await p.evaluate(()=>{window.__game.pause?.(false)}).catch(()=>{});
+    console.log(n,Date.now()-t,'ms');
   }
   await b.close();
 })();

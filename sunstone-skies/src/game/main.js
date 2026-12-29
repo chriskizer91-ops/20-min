@@ -149,7 +149,9 @@ async function main() {
   // ---------- the camera: behind the ship, swung round it by the mouse or a drag ----------
   const cam = { yaw: 0, pitch: 0.2, dist: 40, zoom: 1, look: new THREE.Vector3(), shake: 0 };
   const camDistFor = (R) => R.length * 1.35 + 16;
-  const TITLE = { sun: Math.atan2(LOOKS.golden.sun[0], LOOKS.golden.sun[2]), round: 3.69, up: 0.05, far: 1.06, bow: 2.74, from: [2500, 760, -2600] }; // the title camera: how far round from the sun, how high, how many ship lengths off; where she points, from the sun, and where she starts
+  // the camera never goes into a hill behind the ship
+  const overLand = () => { camera.position.y = Math.max(camera.position.y, Math.max(0, heightAt(camera.position.x, camera.position.z)) + 14); };
+  const TITLE = { sun: Math.atan2(LOOKS.golden.sun[0], LOOKS.golden.sun[2]), round: 3.69, up: 0.05, far: 1.06, bow: 2.74, from: [400, 420, -1500] }; // the title camera: how far round from the sun, how high, how many ship lengths off; where she points, from the sun, and where she starts
   const aimPoint = new THREE.Vector3();
   let locked = null, reach = true;
   // on the title screen: close by her side in the low light, drifting slowly round. Where it stands is measured from the
@@ -160,7 +162,7 @@ async function main() {
     const a = TITLE.sun + TITLE.round + Math.sin(t * 0.045) * 0.2 + near * 0.3, up = TITLE.up + Math.sin(t * 0.06 + 1) * 0.05 + near * 0.12;
     const target = player.pos.clone().add(new THREE.Vector3(0, L * 0.3, 0)), d = (L * TITLE.far + 7) * (1 + near * 0.9);
     cam.look.set(-Math.sin(a) * Math.cos(up), -Math.sin(up), -Math.cos(a) * Math.cos(up));
-    camera.position.copy(target).addScaledVector(cam.look, -d); camera.lookAt(target);
+    camera.position.copy(target).addScaledVector(cam.look, -d); overLand(); camera.lookAt(target);
     locked = null; aimPoint.copy(target);
   }
   function placeCamera(dt, inp) {
@@ -177,7 +179,7 @@ async function main() {
     const a = player.heading + cam.yaw, R = player.ship.recipe;
     cam.look.set(Math.sin(a) * Math.cos(cam.pitch), -Math.sin(cam.pitch), Math.cos(a) * Math.cos(cam.pitch));
     const target = player.pos.clone().add(new THREE.Vector3(0, R.length * 0.42 + 2, 0));
-    camera.position.copy(target).addScaledVector(cam.look, -cam.dist * cam.zoom);
+    camera.position.copy(target).addScaledVector(cam.look, -cam.dist * cam.zoom); overLand();
     camera.lookAt(target);
     if (cam.shake > 0) { cam.shake = Math.max(0, cam.shake - dt); const s = cam.shake * 0.012 * (settings.shake / 0.65); camera.rotation.x += (Math.random() - 0.5) * s; camera.rotation.y += (Math.random() - 0.5) * s; }
     // the guns lock on to the raider nearest the crosshair, and lead it
@@ -553,7 +555,6 @@ async function main() {
     if (Math.abs(player.pos.x) > 10500 || Math.abs(player.pos.z) > 7000) titleStart();
     player.ship.root.updateMatrixWorld(true);
     titleCamera(); look(dt);
-    art.M.canvas.userData.time.value = time;
     player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
   }
 
