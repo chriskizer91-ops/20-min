@@ -342,6 +342,7 @@ function battle(ids = ['frigate', 'cutter']) {
     g.step(1, { sail: 1 });
     const click = HTMLAnchorElement.prototype.click; let saved = null;
     HTMLAnchorElement.prototype.click = function () { saved = this.download; };
+    document.getElementById('photo-size').value = 'screen'; // (the bigger ones are made of many, too slow for here)
     const url = g.photo.save();
     HTMLAnchorElement.prototype.click = click;
     return { moved: g.player.pos.distanceTo(p0), swung: Math.abs(g.photo.view.yaw - v0.yaw), url: url?.slice(0, 22), saved, hud: getComputedStyle(document.getElementById('ship')).display };
@@ -420,7 +421,7 @@ function battle(ids = ['frigate', 'cutter']) {
   });
   await page.goto(`file://${root}dist/game.html`);
   await page.waitForFunction(gameReady, null, { timeout: 180000 });
-  await page.evaluate(() => { const g = window.__game; g.begin('free'); g.step(0.2, {}); g.photo.enter(); g.photo.save(); });
+  await page.evaluate(() => { const g = window.__game; g.begin('free'); g.step(0.2, {}); g.photo.enter(); document.getElementById('photo-size').value = 'screen'; g.photo.save(); });
   await wait(page, () => window.__saved && /saved/.test(document.getElementById('photo-note').textContent), null, 'the photo camera saving through claude.ai');
   const saved = await page.evaluate(() => ({ ...window.__saved, note: document.getElementById('photo-note').textContent }));
   console.log('photo camera on claude.ai:', JSON.stringify(saved));

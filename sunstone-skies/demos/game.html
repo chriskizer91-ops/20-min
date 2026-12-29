@@ -233,10 +233,20 @@
   #settings input[type='range'] { width: 100%; accent-color: var(--gold); }
   #settings input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--gold); }
   #settings .chip { justify-self: start; }
+  #settings select, #photo select { font: inherit; font-size: 13.5px; color: var(--cream); background: #241433; border: 1px solid rgba(236, 220, 184, 0.45); border-radius: 6px; padding: 4px 8px; }
+  #speed-card { background: rgba(18, 11, 28, 0.95); position: fixed; right: var(--gutter); top: var(--top); z-index: 9; width: min(430px, 94vw); max-height: calc(100vh - 20px); overflow-y: auto; padding: 12px 16px 14px; display: grid; gap: 6px; }
+  #speed-card h2 { margin: 0; font: 400 30px/1 var(--display); color: var(--gold); }
+  #speed-card p { margin: 0; font-size: 13px; color: var(--dim); }
+  #speed-card dl { margin: 0; display: grid; gap: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #speed-card dl div { display: flex; justify-content: space-between; gap: 14px; }
+  #speed-card dt { color: var(--dim); } #speed-card dd { margin: 0; color: var(--cream); text-align: right; } #speed-card b { color: var(--gold); font-weight: inherit; }
+  #speed-card.busy .big { visibility: hidden; }
+  #speed-back { justify-self: end; }
+  #speed-corner { position: fixed; left: 50%; translate: -50% 0; bottom: 4px; z-index: 6; margin: 0; padding: 1px 8px; font-size: 11.5px; color: var(--cream); background: rgba(8, 6, 14, 0.55); border-radius: 5px; pointer-events: none; font-variant-numeric: tabular-nums; }
   #settings-done { justify-self: end; margin-top: 4px; }
 
   /* the photo camera: everything else goes, and a bar of controls along the bottom */
-  #photo { position: fixed; left: 50%; translate: -50% 0; bottom: var(--bottom); z-index: 7; width: min(860px, 94vw); padding: 8px 12px 10px; display: grid; gap: 6px; }
+  #photo { position: fixed; left: 50%; translate: -50% 0; bottom: var(--bottom); z-index: 7; width: min(1120px, 96vw); padding: 8px 12px 10px; display: grid; gap: 6px; }
   #photo .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #photo .row b { font: 400 22px/1 var(--display); color: var(--gold); }
   #photo .row small { color: var(--dim); font-size: 12.5px; }
@@ -246,7 +256,7 @@
   #photo-note { margin: 0; font-size: 12.5px; color: #a8e0a0; min-height: 1.2em; }
   body.photo #ship, body.photo #compass, body.photo #battery, body.photo #minimap, body.photo #purse, body.photo #tags, body.photo #aim, body.photo #warn,
   body.photo #dock, body.photo #abilities, body.photo #board, body.photo #target, body.photo #guide, body.photo #explore, body.photo #tools, body.photo #aim-status,
-  body.photo #hitmark, body.photo #beacon, body.photo #banner, body.photo #toast, body.photo #region, body.photo #btn-garage, body.photo #choice, body.photo #hurt { display: none !important; }
+  body.photo #hitmark, body.photo #beacon, body.photo #banner, body.photo #toast, body.photo #region, body.photo #btn-garage, body.photo #choice, body.photo #hurt, body.photo #speed-corner { display: none !important; }
   body.photo #stage { cursor: grab; }
 
   /* the Captain: level and renown, under the ship panel; the purse under the map */
@@ -525,18 +535,36 @@
     <label class="range"><span>Size of the HUD <output data-show="hudScale"></output></span><input type="range" min="0.85" max="1.3" step="0.05" data-set="hudScale"></label>
     <label class="switch"><span>Flight guide<small>Tips the first time you fly</small></span><input type="checkbox" data-set="guide"></label>
     <button type="button" class="chip" id="settings-guide-again">Show the flight guide again</button>
+    <h3>Picture</h3>
+    <label class="switch"><span>Picture<small>Auto goes as fine as your computer can keep up with</small></span><select data-set="picture"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="switch"><span>Motion blur<small>A hint, and only on what's far away</small></span><input type="checkbox" data-set="blur"></label>
+    <label class="switch"><span>Show the speed<small>Pictures a second, in a corner while you fly</small></span><input type="checkbox" data-set="showSpeed"></label>
+    <button type="button" class="chip" id="settings-speed">Speed test (about 12 seconds)</button>
     <button type="button" class="big go" id="settings-done">Done<kbd>Esc</kbd></button>
   </div>
 </section>
+<section id="speed-card" class="panel" hidden aria-label="The speed test">
+  <h2>Speed test</h2><p id="speed-now" aria-live="polite"></p>
+  <dl id="speed-lines"></dl>
+  <button type="button" class="big go" id="speed-back">Back<kbd>Esc</kbd></button>
+</section>
+<p id="speed-corner" hidden></p>
 <section id="photo" class="panel" hidden aria-label="The photo camera">
-  <div class="row"><b>Photo camera</b><small>Drag to fly round her · the mouse wheel comes closer or stands off</small></div>
+  <div class="row"><b>Photo camera</b><small>Drag to fly round her · the mouse wheel comes closer or stands off · hold Shift and drag to move the view</small></div>
   <div class="row">
     <button type="button" class="chip" id="photo-out" aria-label="Stand off">−</button><button type="button" class="chip" id="photo-in" aria-label="Come closer">+</button>
-    <label>Lens <input type="range" id="photo-lens" min="25" max="85" value="55"><output id="photo-lens-n">55°</output></label>
-    <label>Light <input type="range" id="photo-light" min="65" max="150" value="100"></label>
-    <button type="button" class="big go" id="photo-save">Save picture</button><button type="button" class="big" id="photo-back">Back to flying<kbd>O</kbd></button>
+    <label>Lens <input type="range" id="photo-lens" min="14" max="85" value="55"><output id="photo-lens-n">55°</output></label>
+    <label>Height <input type="range" id="photo-height" min="-100" max="100" value="0"></label>
+    <label>Tilt <input type="range" id="photo-roll" min="-30" max="30" value="0"></label>
   </div>
-  <p id="photo-note" aria-live="polite"></p>
+  <div class="row">
+    <label>Time of day <select id="photo-look"><option value="golden">Golden afternoon</option><option value="ember">Red sunset</option><option value="moon">Moonlit night</option></select></label>
+    <label>Light <input type="range" id="photo-light" min="50" max="200" value="100"></label>
+    <label>Soft background <input type="range" id="photo-soft" min="0" max="100" value="0"></label>
+    <label>Size <select id="photo-size"><option value="1920x1080">1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="screen">As on the screen</option></select></label>
+    <button type="button" class="big go" id="photo-save">Save picture</button><button type="button" class="big" id="photo-back">Back to flying<kbd>O</kbd></button>
+    <p id="photo-note" aria-live="polite"></p>
+  </div>
 </section>
 <p id="error" hidden></p>
 <!--SCRIPT-->

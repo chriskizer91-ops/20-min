@@ -68,6 +68,8 @@ async function main() {
   const light = makeLight(scene), clouds = makeClouds(renderer), lens = makeLens(renderer), stage = makeStage(renderer, scene, camera, { clouds, lens });
   const reflections = makeReflections(renderer, scene), sun = light.sun;
   scene.add(makeSky(), land.group);
+  for (const part of [clouds, land]) stage.onQuality((q) => part.setQuality?.(q)); // high, medium or low (the settings)
+  stage.picture(settings.picture); on('settings', (s) => stage.picture(s.picture)); on('pause', (p) => stage.pace.rest(p.paused));
   let relit = -1e9;
   // the light, the clouds and the land for this moment
   function look(dt) {
@@ -75,7 +77,7 @@ async function main() {
     light.clear += (clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
     light.update(dt, player.pos);
     clouds.update(dt, camera, player.pos); land.update(camera, dt);
-    if (time - relit > 0.5 && light.turned()) { relit = time; reflections.update(); }
+    if ((paused || time - relit > 0.5) && light.turned()) { relit = time; reflections.update(); }
   }
 
   const bolts = makeBolts(scene), smoke = makeSmoke(scene), ward = makeWard(scene);
@@ -323,9 +325,9 @@ async function main() {
     fighting: () => W.state === 'fight', surging: () => abilities.surging });
   const board = makeBoard({ gunnery: () => gunnery, player: () => player, locked: () => locked, reach: () => reach, battery: () => batteryFor(cam.yaw),
     flying: () => flying() && !paused && W.mode !== 'explore' });
-  const photo = makePhoto({ camera, renderer, scene, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
+  const photo = makePhoto({ camera, renderer, scene, stage, light, lens, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
   const guide = makeGuide({ player: () => player, cam, flying: () => flying() && !paused && !photo.on });
-  const settingsPanel = makeSettingsPanel({ pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
+  const settingsPanel = makeSettingsPanel({ stage, land, renderer, pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
   const explore = makeExplore({ scene, camera, player: () => player, exploring: () => W.mode === 'explore' && flying() && !photo.on, paused: () => paused });
   for (const b of document.querySelectorAll('#power [data-power]')) b.addEventListener('click', () => setPower(b.dataset.power));
   // Esc opens the settings, unless it's the Esc that lets the mouse go from the view (the photo camera and the settings
@@ -452,7 +454,7 @@ async function main() {
   // one step of the game: controls, flying, the raiders, the camera, the guns, the shots, the HUD
   function tick(dt) {
     // paused (the settings, the photo camera): nothing moves; the photo camera can still fly round
-    if (paused) { photo.frame(); return; }
+    if (paused) { photo.frame(); if (photo.on) look(0); return; }
     time += dt;
     const inp = held ?? input.read();
     for (const k of inp.pressed) {
@@ -538,7 +540,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, look, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)
