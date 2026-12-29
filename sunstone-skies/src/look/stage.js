@@ -34,7 +34,7 @@ export function makeStage(renderer, scene, camera, { clouds, lens }) {
   const over = quad(`varying vec2 vUv; uniform sampler2D uSrc; ${AIR_GLSL} ${CLOUD_GLSL} ${DEPTH_GLSL}
     void main() { float d = depthAt(vUv); vec3 c = texture2D(uSrc, vUv).rgb;
       if (d < 1.0) c = withAir(c, worldAt(vUv, d));
-      vec4 q = texture2D(uCloudTex, vUv); c = c * q.a + q.rgb;
+      vec4 q = cloudsOver(vUv, d < 1.0 ? length(worldAt(vUv, d) - uCamPos) : 1e5); c = c * q.a + q.rgb;
       gl_FragColor = vec4(c, 1.0); gl_FragDepth = d; }`, { ...U, uSrc: { value: null } }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth });
 
   S.resize = (w, h) => {
