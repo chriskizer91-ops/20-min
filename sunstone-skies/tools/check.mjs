@@ -392,18 +392,18 @@ function battle(ids = ['frigate', 'cutter']) {
   console.log('exploring:', JSON.stringify(ex), 'waypoint:', JSON.stringify(wp));
   if (ex.raiders || !ex.panel || ex.rings !== 6 || !ex.finished || !ex.best) problems.push(`exploring and a flight course: ${JSON.stringify(ex)}`);
   if (!wp.set || !wp.closed || !wp.nav || !wp.reached || Math.abs(wp.at[0] + 0.2 * 23040) > 300 || Math.abs(wp.at[1] + 0.1 * 15360) > 300) problems.push(`a waypoint from the big map: ${JSON.stringify(wp)}`);
-  // trees: low over the western woods, and none from up high
+  // trees: thick when low over the western woods, fewer from up high
   const trees = await page.evaluate(() => {
     const g = window.__game, P = g.player;
     P.pos.set(-6000, 170, 600); P.heading = Math.PI * 0.75; g.cam.yaw = 0; g.cam.pitch = 0.25; g.step(0.3, {});
-    const low = g.ground.trees;
+    const low = g.places.trees;
     P.pos.y = 1400; g.step(0.3, {});
-    const high = g.ground.trees;
+    const high = g.places.trees;
     P.pos.y = 170; g.step(0.3, {});
     return { low, high };
   });
   console.log('trees:', JSON.stringify(trees));
-  if (trees.low < 50 || trees.high !== 0) problems.push(`trees when flying low: ${JSON.stringify(trees)}`);
+  if (trees.low < 2000 || trees.high >= trees.low) problems.push(`trees when flying low: ${JSON.stringify(trees)}`);
   await page.waitForTimeout(1500);
   await shot(page, 'laptop-trees');
   await page.close();
