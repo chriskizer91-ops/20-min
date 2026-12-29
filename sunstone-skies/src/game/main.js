@@ -452,7 +452,7 @@ async function main() {
   // one step of the game: controls, flying, the raiders, the camera, the guns, the shots, the HUD
   function tick(dt) {
     // paused (the settings, the photo camera): nothing moves; the photo camera can still fly round
-    if (paused) { photo.frame(); return; }
+    if (paused) { photo.frame(); land.update(camera, 0); return; }
     time += dt;
     const inp = held ?? input.read();
     for (const k of inp.pressed) {
