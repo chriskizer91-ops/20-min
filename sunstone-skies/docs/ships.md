@@ -30,14 +30,19 @@ own), with everything else made in 3D. Each ship has a measurements file: `skiff
 | `crystals.js` | The furnaces, the crystal cage, the glowing conduits |
 | `rigging.js` | Masts, tops, crow's nests, ribbed wing sails (and the racing canvas), rigging, the bowsprit |
 | `fittings.js` | Rails, stairs (one flight or a pair), castle faces with storeys of windows, wheels, binnacle, skylight, belfry, capstan, hatches, boats and davits, catheads, figureheads, lanterns, fins, the rudder; and the big ships' own work: anchors, battlements, the sunburst, the cargo boom and the treasure chests |
-| `rig.js` | The working parts: how a piece is tied to a control |
-| `shaders.js` | What the materials add: moving parts, sail ripple, sail holes, scorch, the plum strakes, dark crystals, power pulses |
-| `materials.js` | The materials, a fresh set for each ship, and the Captain's and the raiders' colours |
+| `crew.js` | The people aboard: a helm hand, the Captain, gunners, lookouts and hands along the rails |
+| `rig.js` | Joins thousands of pieces into a few meshes, and how a moving piece is tied to its control |
+| `paint.js` | Paints what the ships are made of, on the graphics card as the game opens: planks, metal, iron plate, rope, sailcloth, the carved band, grime, windows |
+| `materials.js` | What each piece is made of, and the Captain's and the raiders' colours |
+| `shaders.js` | How it's all drawn: one material for everything solid and one for cloth, with the light through the sails, the crystals, wear and dirt, and the damage |
+| `bake.js` | The light that never changes: how much sky each spot sees, and how her lanterns and crystals light her |
+| `shadow.js` | The shadow each raider throws on herself, within 600 m or so |
+| `glows.js` | The soft glow round lanterns, crystals and guns, and the embers |
 | `build.js` | Puts a ship together and runs her working parts |
 
-**Working parts without extra cost.** Each ship's pieces are joined into a few dozen meshes, one per material. Each
-moving piece is tagged with a control, a pivot and an axis, and the graphics card turns or slides it there. The sails,
-lids, guns, rudder, wheel and fins all move inside those meshes: 30 to 36 draw calls a ship at full detail.
+**Working parts without extra cost.** Each ship's pieces are joined into a handful of meshes, whatever they're made of.
+Each moving piece is tagged with a control, a pivot and an axis, and the graphics card turns or slides it there. The sails,
+lids, guns, rudder, wheel and fins all move inside those meshes: 9 draw calls a ship at full detail.
 
 **One model, many ships.** A ship's pieces are built once for each level of detail, and every ship drawn from them
 (the Captain's, or each raider's) gets its own materials, so each raider shows its own damage, sails and gun lids.

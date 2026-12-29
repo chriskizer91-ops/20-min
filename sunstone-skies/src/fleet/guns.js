@@ -50,7 +50,7 @@ function port(batch, m, w, h, q, S, glows, side, chan) {
   const lid = { ch: chan.lids, pivot: hinge, axis };
   const t = 0.07 * kk, lw = w - 0.02, lh = h - 0.02, z0 = 0.06 * kk;
   batch.add('wood', box(lw, lh, t, 1.3), at(place([0, 0, z0])), lid);
-  batch.add('gilt', new THREE.PlaneGeometry(lw * 0.97, lh * 0.97), at(place([0, 0, z0 + t / 2 + 0.004])), lid);
+  batch.add('lid', new THREE.PlaneGeometry(lw * 0.97, lh * 0.97), at(place([0, 0, z0 + t / 2 + 0.004])), lid);
   batch.add('redlead', new THREE.PlaneGeometry(lw * 0.97, lh * 0.97).rotateY(Math.PI), at(place([0, 0, z0 - t / 2 - 0.004])), lid);
   if (q.level === 'full') for (const x of [-0.28, 0.28]) {
     batch.add('brass', box(0.07 * kk, lh * 0.82, 0.025 * kk), at(place([x * lw, lh * 0.08, z0 + t / 2 + 0.014 * kk])), lid);
@@ -70,7 +70,7 @@ function port(batch, m, w, h, q, S, glows, side, chan) {
     const o = { ch: chan.guns, pivot: p0, axis: dir, fit };
     const add = (key, g, mat) => batch.add(key, g, mat ? new THREE.Matrix4().multiplyMatrices(gm, mat) : gm, o);
     const len = barrel(add, r, L, kind, seg, q.level !== 'full');
-    glows.push({ p: V(0, 0, len + 0.12 * L).applyMatrix4(gm), size: 0.8 * h, color: 0xff9a30, chan: (side > 0 ? 2 : 3) + (kind === 'long' ? 8 : 0) + (mount === 'hi' ? 16 : 0) });
+    glows.push({ p: V(0, 0, len + 0.12 * L).applyMatrix4(gm), size: 0.8 * h, color: 'gem', chan: (side > 0 ? 2 : 3) + (kind === 'long' ? 8 : 0) + (mount === 'hi' ? 16 : 0) });
     if (mount === 'hi' && kind === 'std') {
       // the elevating arc: a brass quadrant on the sill, with its screw
       const arc = [];
@@ -90,7 +90,7 @@ function longGun(batch, m, len, q, S, glows, { post = 0.42, swivel = true, chan,
     const o = { ch: chan, pivot: V(0, 0, 0).applyMatrix4(m), axis: V(0, 0, 1).transformDirection(m), fit: 'guns-std-lo' };
     batch.add('bronze', along(lathe([[0.14 * s, -0.5 * s], [0.12 * s, 0.3 * s], [0.08 * s, len], [0.11 * s, len + 0.15 * s]], Math.max(5, seg >> 1))), m, o);
     batch.add('crystal', along(lathe([[0.06 * s, 0], [0.001, 0.26 * s]], 4)), new THREE.Matrix4().multiplyMatrices(m, place([0, 0, len + 0.15 * s])), o);
-    glows.push({ p: V(0, 0, len + 0.3 * s).applyMatrix4(m), size: 0.75 * s, color: 0xffa040, chan: glowChan });
+    glows.push({ p: V(0, 0, len + 0.3 * s).applyMatrix4(m), size: 0.75 * s, color: 'gem', chan: glowChan });
     if (swivel) batch.add('bronze', new THREE.CylinderGeometry(0.08 * s, 0.12 * s, post, 5), new THREE.Matrix4().multiplyMatrices(m, place([0, -post / 2, 0])));
     return;
   }
@@ -129,8 +129,8 @@ function longGun(batch, m, len, q, S, glows, { post = 0.42, swivel = true, chan,
     add('brass', along(lathe([[0.07 * s, 0], [0.11 * s, 0.05 * s], [0.12 * s, 0.14 * s], [0.08 * s, 0.17 * s], [0.04 * s, 0.17 * s]], seg)), place([0, 0, 0.3 * s + L]));
     add('crystal', along(lathe([[0.055 * s, 0], [0.06 * s, 0.05 * s], [0.001, (kind === 'long' ? 0.42 : 0.26) * s]], 6)), place([0, 0, 0.45 * s + L]));
     const vc = (kind === 'long' ? 8 : 0) + (mount === 'hi' ? 16 : 0);
-    glows.push({ p: V(0, 0, 0.55 * s + L).applyMatrix4(lm), size: 0.75 * s, color: 0xffa040, chan: glowChan + vc });
-    glows.push({ p: V(0, 0, -0.06 * s).applyMatrix4(lm), size: 0.6 * s, color: 0xff9830, chan: glowChan + vc });
+    glows.push({ p: V(0, 0, 0.55 * s + L).applyMatrix4(lm), size: 0.75 * s, color: 'gem', chan: glowChan + vc });
+    glows.push({ p: V(0, 0, -0.06 * s).applyMatrix4(lm), size: 0.6 * s, color: 'gem', chan: glowChan + vc });
   }
 }
 
@@ -145,8 +145,11 @@ export function guns(hull, batch, R, q, S, glows) {
   if (R.ports) for (const side of [1, -1]) for (const y of [].concat(R.ports.y)) for (const z of R.ports.z) {
     const t = hull.tAt(z, y), p = hull.at(z, t, side), n = hull.normal(z, t, side);
     const up = UP.clone().sub(n.clone().multiplyScalar(n.y)).normalize(), right = new THREE.Vector3().crossVectors(up, n);
-    const m = frame(V(...p), right, up, n);
-    if (q.level === 'far') { batch.add('gilt', new THREE.PlaneGeometry(R.ports.w * 1.05, R.ports.h * 1.05), new THREE.Matrix4().multiplyMatrices(m, place([0, 0, 0.03]))); continue; }
+    // where the side curves (at the bow), the port stands out far enough that the planks don't bulge through its lid
+    let out = 0; const at0 = V(...p), w = R.ports.w * 0.55, h = R.ports.h * 0.55;
+    for (const dz of [-w, 0, w]) for (const dy of [-h, 0, h]) out = Math.max(out, V(...hull.at(z + dz, hull.tAt(z + dz, y + dy), side)).sub(at0).dot(n));
+    const m = frame(at0.addScaledVector(n, Math.min(out, R.ports.w * 0.3)), right, up, n);
+    if (q.level === 'far') { batch.add('lid', new THREE.PlaneGeometry(R.ports.w * 1.05, R.ports.h * 1.05), new THREE.Matrix4().multiplyMatrices(m, place([0, 0, 0.03]))); continue; }
     port(batch, m, R.ports.w, R.ports.h, q, S, glows, side, chan[side > 0 ? 'port' : 'starboard']);
   }
   for (const g of R.bowGuns) {

@@ -253,7 +253,7 @@ smooth.
 
 Their parts work: the sails fold and furl, the rudder, wheel and belly fins answer the helm, the gun-port lids swing
 up at battle stations, and the guns kick back when they fire. Damage shows: scorched and holed planks, torn sails,
-crystals going dark one by one. Raiders fly the same ships in rust colours, and a raider captain's ship shows its parts.
+crystals going dark one by one. Raiders fly the same ships in black and crimson, with red lanterns, and a raider captain's ship shows its parts.
 
 `docs/ships.md` tells how the ships are built.
 

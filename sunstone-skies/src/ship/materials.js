@@ -65,6 +65,11 @@ function surfaceFrom(id) {
 export async function loadShipArt(renderer) {
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const [planks, deck, band, parts, plates] = await Promise.all([planksUrl, deckUrl, bandUrl, partsUrl, platesUrl].map(loadImage));
+  // the game's old ships' materials, made when one is first built (the levelled-up ships paint their own: fleet/paint.js)
+  let made = null; const old = () => (made ??= oldMaterials(planks, deck, band, parts, plates, aniso));
+  return { get T() { return old().T; }, get M() { return old().M; }, rects: partsInfo.rects, renderer };
+}
+function oldMaterials(planks, deck, band, parts, plates, aniso) {
   const P = pixels(planks), D = pixels(deck), B = pixels(band), Q = pixels(parts), A = pixels(plates);
   const tex = (img, srgb = true, repeat = false) => { const t = new THREE.Texture(img); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
   const bandSurf = surfaceFrom(B), partSurf = surfaceFrom(Q);
@@ -113,5 +118,5 @@ export async function loadShipArt(renderer) {
       '#include <begin_vertex>\ntransformed.x += billow * (sin(uTime * 5.5 - billow * 9.0) * 0.32 + sin(uTime * 3.1 - billow * 5.0) * 0.12);\ntransformed.y -= billow * billow * 0.35;');
   };
   M.flag.customProgramCacheKey = () => 'pennant';
-  return { T, M, rects: partsInfo.rects };
+  return { T, M };
 }

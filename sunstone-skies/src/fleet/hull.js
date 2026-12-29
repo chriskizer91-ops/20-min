@@ -69,8 +69,10 @@ export function buildHull(hull, batch, q) {
   const { R, at, arc, zs, zb } = hull, T = R.tiles, skin = R.skin ?? 'hull', tile = skin === 'plates' ? T.plates : T.planks;
   const Z = stations(hull, q.stations, R.steps ?? []), I = Z.length - 1, J = q.rings;
   const zi = (u) => Z[Math.round(u * I)];
+  // how far down the side each dot is (0 the deck's edge, 1 the keel): the wet and the dirt go by it
+  const below = { uv: 'keep', tags: (x, y, z) => clamp((hull.rim(z) - y) / Math.max(0.3, hull.rim(z) - hull.keel(z)), 0, 1) };
   for (const s of [1, -1]) {
-    batch.add(skin, sheet(I, J, (i, j) => at(zi(i), ringT(j), s), (i, j) => { const z = zi(i); return [z / tile[0], arc(z, ringT(j)) / tile[1]]; }, s < 0));
+    batch.add(skin, sheet(I, J, (i, j) => at(zi(i), ringT(j), s), (i, j) => { const z = zi(i); return [z / tile[0], arc(z, ringT(j)) / tile[1]]; }, s < 0), null, below);
   }
   // the stern's flat transom and a cap where the hull meets the ram
   for (const [z, face] of [[zs, -1], [zb, 1]]) {
@@ -81,12 +83,12 @@ export function buildHull(hull, batch, q) {
     const g = polygon(pts, (x, y) => [x / tile[0], y / tile[1]]);
     if (face < 0) g.rotateY(Math.PI);
     g.translate(0, 0, z + face * 0.002);
-    batch.add(skin, g);
+    batch.add(skin, g, null, below);
   }
   // the deck: boards fore and aft, stepping up to the raised decks
   const A = q.deckAcross * 2;
   batch.add('deck', sheet(I, A, (i, j) => { const z = zi(i); return [(j * 2 - 1) * hull.deckHalf(z) * 0.985, hull.deckY(z), z]; },
-    (i, j, pp) => [pp[2] / T.deck[0], pp[0] / T.deck[1]], false));
+    (i, j, pp) => [pp[2] / T.deck[0], pp[0] / T.deck[1]], false), null, { uv: 'keep' });
 }
 
 // ---------- brass: bands, straps, rivets, the keel shoe; and the gun strake's gold pinstripes ----------
@@ -110,7 +112,7 @@ export function brass(hull, batch, R, q, S) {
       for (const y of [p0, p1]) hullBand(hull, batch, { z0: e, z1: f, top: () => y + w, bottom: () => y - w, side: s, tile: [1, 1], I, J: 1, key: 'gilt', off: 0.022 * k, edges: false });
     }
     // the keel shoe
-    hullBand(hull, batch, { z0: zs + 0.02, z1: zb - 0.02, top: (z) => keel(z) + 0.36 * Math.max(0.5, k), bottom: (z) => keel(z), side: s, tile: T.band, I, J: 1 });
+    hullBand(hull, batch, { z0: zs + 0.02, z1: zb - 0.02, top: (z) => keel(z) + 0.36 * Math.max(0.5, k), bottom: (z) => keel(z), side: s, tile: T.band, I, J: 1, key: 'bronze' });
   }
 }
 
@@ -176,7 +178,7 @@ export function stern(hull, batch, R, q, S, glows) {
     const g = toRect(new THREE.PlaneGeometry(ww * 0.86, y1 - y0 - 0.32), win);
     batch.add('parts', g, place([x, (y0 + y1) / 2, zs - 0.016], { euler: [0, Math.PI, 0] }));
     batch.add('gilt', box(0.07, y1 - y0 - 0.18, 0.06), place([x + ww / 2, (y0 + y1) / 2, zs - 0.03]));
-    glows.push({ p: V(x, (y0 + y1) / 2, zs - 0.4), size: 1.4, color: 0xffb46a, chan: 8 });
+    glows.push({ p: V(x, (y0 + y1) / 2, zs - 0.4), size: 1.4, color: 'lamp', chan: 8 });
   }
   batch.add('gilt', box(hw * 2 - 0.4, 0.09, 0.07), place([0, y1 - 0.12, zs - 0.03]));
   batch.add('gilt', box(hw * 2 - 0.4, 0.09, 0.07), place([0, y0 + 0.14, zs - 0.03]));
@@ -230,7 +232,7 @@ export function quarterGalleries(hull, batch, R, q, S, glows) {
       const ang = Math.atan2((ob - oa) * s, zb2 - za);
       const w = Math.hypot(zb2 - za, ob - oa) * 0.8;
       batch.add('parts', toRect(new THREE.PlaneGeometry(w, H * 0.55), win), place(c, { euler: [0, s * Math.PI / 2 - ang, 0] }));
-      glows.push({ p: c.clone().addScaledVector(nx, 0.3), size: 1.1, color: 0xffb46a, chan: 8 });
+      glows.push({ p: c.clone().addScaledVector(nx, 0.3), size: 1.1, color: 'lamp', chan: 8 });
     }
     // floor and roof plates, edged in gilt
     for (const y of [Qg.y0, Qg.y1]) {
@@ -253,7 +255,7 @@ export function windows(hull, batch, R, q, S, glows) {
     const z0 = lerp(Ws.z0, Ws.z1, r / n), z1 = lerp(Ws.z0, Ws.z1, (r + 1) / n), gap = n > 1 ? 0.12 * k : 0;
     hullDecal(hull, batch, { ...Ws, z0: z0 + gap, z1: z1 - gap, side: s, rect: S.rects.windows3, I: Math.max(2, Math.round(q.rings / 3)), J: 2, off: 0.012 * k });
     const a = hull.side((z0 + z1) / 2, (Ws.y0 + Ws.y1) / 2, s);
-    glows.push({ p: a.p.clone().addScaledVector(a.n, 0.45 * k), size: (Ws.glow ?? 1.3) * k, color: 0xffb46a, chan: 8 });
+    glows.push({ p: a.p.clone().addScaledVector(a.n, 0.45 * k), size: (Ws.glow ?? 1.3) * k, color: 'lamp', chan: 8 });
     // gilt sills and lintels on a castle's rows
     if (Ws.frame && q.level === 'full') for (const y of [Ws.y0 - 0.09 * k, Ws.y1 + 0.09 * k]) hullBand(hull, batch, { z0: z0 + gap, z1: z1 - gap, top: () => y + 0.07 * k, bottom: () => y - 0.07 * k, side: s, tile: [1, 1], I: 3, J: 1, key: 'gilt', off: 0.04 * k, edges: false });
   }
@@ -264,7 +266,7 @@ export function windows(hull, batch, R, q, S, glows) {
       batch.add('parts', toRect(new THREE.PlaneGeometry(w, h), S.rects.windows3), place([cx, (T.y0 + T.y1) / 2, zs - 0.012], { euler: [0, Math.PI, 0] }));
       for (const [bx, by, bw, bh] of [[0, h / 2 + 0.05 * k, w + 0.2 * k, 0.1 * k], [0, -h / 2 - 0.05 * k, w + 0.2 * k, 0.1 * k], [w / 2 + 0.05 * k, 0, 0.1 * k, h], [-w / 2 - 0.05 * k, 0, 0.1 * k, h]])
         batch.add('gilt', box(bw, bh, 0.06 * k), place([cx + bx, (T.y0 + T.y1) / 2 + by, zs - 0.03 * k]));
-      glows.push({ p: V(cx, (T.y0 + T.y1) / 2, zs - 0.5 * k), size: 1.5 * k, color: 0xffb46a, chan: 8 });
+      glows.push({ p: V(cx, (T.y0 + T.y1) / 2, zs - 0.5 * k), size: 1.5 * k, color: 'lamp', chan: 8 });
     }
   }
 }
@@ -280,8 +282,8 @@ export function vents(hull, batch, R, q, glows) {
       const m = place(a.p.clone().addScaledVector(a.n, 0.03 * k), { dir: a.n });
       batch.add('brass', box(0.32 * k, 0.05 * k, len + 0.14 * k), m);
       const g = new THREE.PlaneGeometry(len, 0.16 * k, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2);
-      batch.add('flow', g, new THREE.Matrix4().multiplyMatrices(m, place([0, 0.028 * k, 0])), { tag: 2 });
-      if (i % 2 === 0) glows.push({ p: a.p.clone().addScaledVector(a.n, 0.4 * k), size: 2.2 * k, color: 0xffa040, chan: 6 });
+      batch.add('flow', g, new THREE.Matrix4().multiplyMatrices(m, place([0, 0.028 * k, 0])), { tag: 2 / 3 });
+      if (i % 2 === 0) glows.push({ p: a.p.clone().addScaledVector(a.n, 0.18 * k), size: 1.3 * k, color: 'gem', chan: 6 });
     }
   }
 }

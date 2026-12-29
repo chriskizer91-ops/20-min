@@ -10,6 +10,9 @@ import * as THREE from 'three';
 import { clamp, lerp, place, frame, lathe, tube, box, polygon, walls, toRect, sheet } from '../ship/kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// the back of a flat piece: it faces the other way
+function back(g) { const I = g.index.array, N = g.attributes.normal; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); return g; }
+const side = (g, f) => (f > 0 ? g : back(g));
 
 // ---------- rails ----------
 function railPath(hull, z0, z1, side, inset, step) {
@@ -21,10 +24,10 @@ function railAlong(batch, pts, R, q, S, h, closed = false) {
   if (pts.length < 2) return;
   const sc = R.railScale, top = pts.map((p) => p.clone().add(V(0, h, 0)));
   if (q.balusterStep && q.balusters) {
-    batch.add('brass', tube(top, 0.045 * sc, q.tubeRad, 1, closed));
-    batch.add('brass', tube(pts.map((p) => p.clone().add(V(0, 0.05, 0))), 0.058 * sc, q.tubeRad, 1, closed));
+    batch.add('spar', tube(top, 0.055 * sc, q.tubeRad, 1, closed));
+    batch.add('wood', tube(pts.map((p) => p.clone().add(V(0, 0.05, 0))), 0.058 * sc, q.tubeRad, 1, closed));
     batch.add('bronze', tube(pts.map((p) => p.clone().add(V(0, h * 0.22, 0))), 0.022 * sc, Math.max(3, q.tubeRad - 3), 1, closed));
-  } else batch.add('brass', tube(top, 0.05 * sc, q.tubeRad, 1, closed));
+  } else batch.add('spar', tube(top, 0.05 * sc, q.tubeRad, 1, closed));
   let carry = 0, count = 0;
   const step = q.balusterStep ? q.balusterStep * R.rail.step : 0, postEvery = q.balusterStep ? Math.max(3, Math.round(9 / q.balusterStep)) : 0;
   for (let i = 0; i < pts.length - 1 && step; i++) {
@@ -33,7 +36,7 @@ function railAlong(batch, pts, R, q, S, h, closed = false) {
     while (d < len) {
       const p = a.clone().lerp(b, d / len);
       if (count % postEvery === 0 || !q.balusters) {
-        batch.add('brass', box(0.1 * sc, h + 0.05, 0.1 * sc), place([p.x, p.y + (h + 0.05) / 2, p.z]));
+        batch.add('wood', box(0.1 * sc, h + 0.05, 0.1 * sc), place([p.x, p.y + (h + 0.05) / 2, p.z]));
         if (q.balusters) batch.add('brass', S.knob, place([p.x, p.y + h + 0.05, p.z], { scale: sc }));
       } else batch.add('bronze', S.baluster, place([p.x, p.y + 0.05, p.z], { scale: [sc, h - 0.06, sc] }));
       count++; d += step;
@@ -112,7 +115,7 @@ function castleFace(batch, glows, rects, { z, dir, x0, x1, yB, yT, k, door = fal
         const x = a + (i + 0.5) * (b - a) / n;
         batch.add('parts', toRect(new THREE.PlaneGeometry(pw, ph), win), place([x, ym, zf], { euler: [0, rot, 0] }));
         for (const [by, bh] of [[ph / 2 + 0.07 * k, 0.1 * k], [-ph / 2 - 0.08 * k, 0.14 * k]]) batch.add('gilt', box(pw + 0.24 * k, bh, 0.09 * k), place([x, ym + by, zf + dir * 0.02 * k]));
-        glows.push({ p: V(x, ym, z + dir * 0.6 * k), size: 1.5 * k, color: 0xffb46a, chan: 8 });
+        glows.push({ p: V(x, ym, z + dir * 0.6 * k), size: 1.5 * k, color: 'lamp', chan: 8 });
       }
     }
   }
@@ -140,7 +143,7 @@ export function deck(hull, batch, R, q, S, glows) {
       const pw = Math.min(1.9 * k, hw - sw / 2 - 0.35 * k), ph = Math.min(pw * win.h / win.w, yT - yB - 0.3 * k);
       if (pw > 0.3) for (const s of [1, -1]) {
         batch.add('parts', toRect(new THREE.PlaneGeometry(pw, ph), win), place([s * (sw / 2 + 0.25 * k + pw / 2), yB + (yT - yB) * 0.52, z + 0.125 * k]));
-        glows.push({ p: V(s * (sw / 2 + 0.25 * k + pw / 2), yB + (yT - yB) * 0.52, z + 0.5 * k), size: 1.3 * k, color: 0xffb46a, chan: 8 });
+        glows.push({ p: V(s * (sw / 2 + 0.25 * k + pw / 2), yB + (yT - yB) * 0.52, z + 0.5 * k), size: 1.3 * k, color: 'lamp', chan: 8 });
       }
     } else castleFace(batch, glows, rects, { z, dir: 1, x0: -(Q.stairs.x - sw / 2 - 0.3 * k), x1: Q.stairs.x - sw / 2 - 0.3 * k, yB, yT, k, door: true });
   }
@@ -191,7 +194,7 @@ export function deck(hull, batch, R, q, S, glows) {
     batch.add('glass', new THREE.SphereGeometry(0.2 * k, seg, Math.max(4, seg >> 1), 0, Math.PI * 2, 0, Math.PI / 2), place([0, y + 0.92 * k, z]));
     batch.add('brass', lathe([[0.03 * k, 0], [0.04 * k, 0.05 * k], [0.001, 0.12 * k]], 6), place([0, y + 1.1 * k, z]));
     for (const s of [1, -1]) batch.add('iron', new THREE.SphereGeometry(0.09 * k, 8, 6), place([s * 0.36 * k, y + 0.86 * k, z]));
-    glows.push({ p: V(0, y + 1.0 * k, z), size: 0.8 * k, color: 0xffd08a, chan: 0 });
+    glows.push({ p: V(0, y + 1.0 * k, z), size: 0.8 * k, color: 'lamp', chan: 0 });
   }
   // the skylight over the great cabin: a glazed roof, lit from below
   if (R.skylight) { const z = R.skylight.z, y = hull.deckY(z), w = (R.skylight.w ?? 1.1) * k, l = 0.8 * k;
@@ -202,7 +205,7 @@ export function deck(hull, batch, R, q, S, glows) {
     }
     batch.add('brass', box(w + 0.16 * k, 0.05 * k, 0.06 * k), place([0, y + 0.6 * k, z]));
     for (let i = 0; i <= 4; i++) for (const s of [1, -1]) batch.add('brass', box(0.03 * k, 0.03 * k, l * 0.62), new THREE.Matrix4().multiplyMatrices(place([(i / 4 - 0.5) * w, y + 0.44 * k, z + s * l * 0.26]), new THREE.Matrix4().makeRotationX(s * 0.55)));
-    glows.push({ p: V(0, y + 0.6 * k, z), size: 1.4 * k, color: 0xffb46a, chan: 8 });
+    glows.push({ p: V(0, y + 0.6 * k, z), size: 1.4 * k, color: 'lamp', chan: 8 });
   }
   // the belfry, with its bell
   if (R.belfry) { const z = R.belfry.z, y = hull.deckY(z);
@@ -221,7 +224,7 @@ export function deck(hull, batch, R, q, S, glows) {
   // hatches with gratings
   for (const Hh of R.hatches ?? []) {
     const y = hull.deckY(Hh.z), h = 0.18 * k;
-    batch.add('brass', box(Hh.wid + 0.12 * k, h, Hh.len + 0.12 * k), place([0, y + h / 2, Hh.z]));
+    batch.add('wood', box(Hh.wid + 0.12 * k, h, Hh.len + 0.12 * k), place([0, y + h / 2, Hh.z]));
     const g = toRect(new THREE.PlaneGeometry(Hh.len, Hh.wid), rects.hatch);
     g.rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
     batch.add('parts', g, place([0, y + h + 0.004, Hh.z]));
@@ -339,7 +342,7 @@ export function bowWork(hull, batch, R, q, S) {
     const shoulder = base.clone().addScaledVector(lean, 0.55 * kf).add(V(s * (F.spread ?? 0.24 * kf), 0, 0));
     const u = V(s * 0.42, 0.05, -1).normalize(), v = V(s * 0.55, 1, 0.25).normalize(), n = new THREE.Vector3().crossVectors(u, v).normalize();
     const m = new THREE.Matrix4().makeBasis(u, v, n).setPosition(shoulder);
-    for (const f of [1, -1]) batch.add('gilt', polygon(pts, (x, y) => [x, y]).translate(0, 0, f * 0.03), m);
+    for (const f of [1, -1]) batch.add('gilt', side(polygon(pts, (x, y) => [x, y]).translate(0, 0, f * 0.03), f), m);
     batch.add('gilt', walls(pts, 0.06), m);
     // raised quills along the feathers
     if (q.level === 'full') for (let i = 0; i < fingers; i++) {
@@ -349,21 +352,29 @@ export function bowWork(hull, batch, R, q, S) {
   }
 }
 
+// The ram's polished rings and point
+export function ramWork(batch, R, q, S) {
+  if (!R.ram || q.level === 'far') return;
+  const A = R.ram, L = A.to - A.from, m = (t) => place([0, A.y, A.from + t * L], { dir: V(0, 0, 1) });
+  for (const [t, r, w] of [[0.10, A.collar, 0.05], [0.345, A.r * 1.12, 0.05], [0.56, A.r * 0.76, 0.045], [0.75, A.r * 0.5, 0.04]]) batch.add('gilt', S.ring(r, A.r * w * 1.6), m(t));
+  batch.add('gilt', lathe([[A.r * 0.27, 0], [A.r * 0.2, 0.06 * L], [0.001, 0.15 * L]], Math.max(8, q.latheSeg)), m(0.87));
+}
+
 // ---------- lanterns, in the round: brass frame, glowing glass, a cap and a ring to hang it by ----------
 function lantern(batch, p, sc, q, glows) {
   const seg = 6;
-  if (q.level === 'far') { glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 0xffb860, flicker: true, chan: 0 }); return; }
+  if (q.level === 'far') { glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 'lamp', flicker: true, chan: 0 }); return; }
   if (q.level !== 'full') {
     batch.add('glass', new THREE.CylinderGeometry(0.11, 0.09, 0.3, 5), place(p.clone().add(V(0, 0.23 * sc, 0)), { scale: sc }));
     batch.add('brass', new THREE.ConeGeometry(0.14, 0.22, 5), place(p.clone().add(V(0, 0.48 * sc, 0)), { scale: sc }));
-    glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 0xffb860, flicker: true, chan: 0 });
+    glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 'lamp', flicker: true, chan: 0 });
     return;
   }
   batch.add('brass', lathe([[0.001, 0], [0.12, 0], [0.13, 0.04], [0.1, 0.08]], seg), place(p, { scale: sc }));
   batch.add('glass', new THREE.CylinderGeometry(0.11, 0.09, 0.3, seg), place(p.clone().add(V(0, 0.23 * sc, 0)), { scale: sc }));
   if (q.level === 'full') for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2 + Math.PI / seg; batch.add('brass', box(0.02, 0.32, 0.02), place(p.clone().add(V(Math.sin(a) * 0.105 * sc, 0.23 * sc, Math.cos(a) * 0.105 * sc)), { scale: sc })); }
   batch.add('brass', lathe([[0.14, 0], [0.13, 0.04], [0.06, 0.13], [0.03, 0.2], [0.05, 0.24], [0.001, 0.3]], seg), place(p.clone().add(V(0, 0.38 * sc, 0)), { scale: sc }));
-  glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 0xffb860, flicker: true, chan: 0 });
+  glows.push({ p: p.clone().add(V(0, 0.23 * sc, 0)), size: 1.6 * sc, color: 'lamp', flicker: true, chan: 0 });
 }
 export function lanterns(hull, batch, R, q, S, glows) {
   const k = R.kit;
@@ -380,8 +391,22 @@ export function lanterns(hull, batch, R, q, S, glows) {
 }
 
 // ---------- the belly fins (they tilt as she climbs or dives) and the rudder (it swings as she turns) ----------
+// A flat board shape (as [[x, y], ...]) with a band of metal round its edge, two cross straps and rivets
+function bound(add, pts, th, w, q, S) {
+  const mid = pts.reduce((a, [x, y]) => [a[0] + x / pts.length, a[1] + y / pts.length], [0, 0]);
+  for (const f of [1, -1]) add('wood', side(polygon(pts, (x, y) => [x, y]).translate(0, 0, f * th / 2), f));
+  add('bronze', walls(pts, th));
+  if (q.level === 'far') return;
+  pts.forEach(([x0, y0], i) => {
+    const [x1, y1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len; if (len < 0.05) return;
+    let nx = -uy, ny = ux; if ((mid[0] - x0) * nx + (mid[1] - y0) * ny < 0) { nx = -nx; ny = -ny; }
+    const m = new THREE.Matrix4().makeBasis(V(ux, uy, 0), V(nx, ny, 0), V(0, 0, ux * ny - uy * nx)).setPosition((x0 + x1) / 2 + nx * w / 2, (y0 + y1) / 2 + ny * w / 2, 0);
+    add('bronze', box(len, w, th + 0.05 * (w / 0.16)), m);
+    if (q.rivets) for (let t = w; t < len - w * 0.5; t += w * 1.9) for (const f of [1, -1]) add('brass', S.rivet, place([x0 + ux * t + nx * w / 2, y0 + uy * t + ny * w / 2, f * (th / 2 + 0.024 * (w / 0.16))], { dir: V(0, 0, f), scale: w * 0.2 }));
+  });
+}
 export function fins(hull, batch, R, q, S) {
-  const rect = S.rects.fin, th = 0.07 + R.length * 0.0035;
+  const th = 0.07 + R.length * 0.0035;
   R.fins.forEach((F, fi) => {
     for (const side of [1, -1]) {
       const zm = (F.z0 + F.z1) / 2, p = hull.at(zm, 0.8, side), root = V(p[0], p[1] + 0.05, zm);
@@ -390,31 +415,26 @@ export function fins(hull, batch, R, q, S) {
       const pts = back
         ? [[chord / 2, 0], [-chord / 2, 0], [-chord / 2 + F.sweep, F.span], [-chord / 2 + F.sweep + tipChord, F.span]]
         : [[-chord / 2, 0], [chord / 2, 0], [chord / 2 + F.sweep, F.span], [chord / 2 + F.sweep - tipChord, F.span]];
-      const xs = pts.map((v) => v[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
-      const uvOf = (x, y) => { const u = (x - x0) / (x1 - x0), v = y / F.span, px = lerp(7, 230, back ? 1 - u : u), py = lerp(9, 159, v); return [lerp(rect.u0, rect.u1, px / rect.w), 1 - lerp(rect.v0, rect.v1, py / rect.h)]; };
       const m = frame(root, V(0, 0, 1), out, new THREE.Vector3().crossVectors(V(0, 0, 1), out));
       // the fin turns on a pin across its root, like a diving plane
       const rig = { ch: batch.ch(`fin:${fi}`), pivot: root.clone().addScaledVector(out, 0.1), axis: out.clone().multiplyScalar(side) };
-      for (const f of [1, -1]) batch.add('parts', polygon(pts, uvOf).translate(0, 0, f * th / 2), m, rig);
-      batch.add('brass', walls(pts, th), m, rig);
-      batch.add('brass', box(chord * 1.05, 0.14, th * 2.4), new THREE.Matrix4().multiplyMatrices(m, place([0, 0.03, 0])));
+      bound((key, g, mat) => batch.add(key, g, mat ? new THREE.Matrix4().multiplyMatrices(m, mat) : m, rig), pts, th, chord * 0.065, q, S);
+      batch.add('bronze', box(chord * 1.05, 0.14, th * 2.4), new THREE.Matrix4().multiplyMatrices(m, place([0, 0.03, 0])));
       if (q.level !== 'far') batch.add('brass', new THREE.CylinderGeometry(0.09, 0.09, th * 3, 8).rotateX(Math.PI / 2), new THREE.Matrix4().multiplyMatrices(m, place([0, 0.12, 0])));
     }
   });
 }
 export function rudder(hull, batch, R, q, S) {
-  const D = R.rudder, rect = S.rects.rudder, th = 0.1 + R.length * 0.003, h = D.top - D.bottom, w = D.width;
+  const D = R.rudder, th = 0.1 + R.length * 0.003, h = D.top - D.bottom, w = D.width;
   const pivotM = place([0, D.top, D.z], { euler: [0, -Math.PI / 2, 0] });
   const rig = { ch: batch.ch('rudder'), pivot: V(0, D.top, D.z), axis: V(0, 1, 0) };
   const add = (key, g, mat) => batch.add(key, g, new THREE.Matrix4().multiplyMatrices(pivotM, mat ?? new THREE.Matrix4()), rig);
   const pts = [[0, 0], [-w * 0.75, 0], [-w, -h * 0.25], [-w, -h * 0.92], [-w * 0.8, -h], [0, -h]];
-  const uvOf = (x, y) => [lerp(rect.u0, rect.u1, lerp(0.16, 0.98, -x / w)), 1 - lerp(rect.v0, rect.v1, lerp(0.02, 0.98, -y / h))];
-  for (const f of [1, -1]) add('parts', polygon(pts, uvOf).translate(0, 0, f * th / 2));
-  add('brass', walls(pts, th));
+  bound(add, pts, th, w * 0.085, q, S);
   for (let i = 0; i < 4; i++) {
     const y = -h * (0.1 + i * 0.26);
     add('brass', new THREE.CylinderGeometry(0.07 + R.length * 0.002, 0.07 + R.length * 0.002, 0.3, 8), place([0.02, y, 0]));
-    add('brass', box(w * 0.6, 0.1, th + 0.05), place([-w * 0.3, y, 0]));
+    add('bronze', box(w * 0.6, 0.1, th + 0.05), place([-w * 0.3, y, 0]));
   }
   add('gilt', new THREE.SphereGeometry(0.12, 8, 6), place([-w * 0.92, -h * 0.55, 0], { scale: [1, 1.4, 0.5] }));
 }
@@ -432,7 +452,7 @@ function anchor(batch, p, len, q) {
     const pts = []; for (let i = 0; i <= 6; i++) { const t = (i / 6) * Math.PI * 0.42; pts.push(foot.clone().add(V(0, (1 - Math.cos(t)) * len * 0.36, Math.sin(t) * len * 0.36 * a))); }
     batch.add('iron', tube(pts, r * 0.8, 5, 2), null);
     const fl = [[0, 0], [len * 0.1, -len * 0.04], [len * 0.12, len * 0.12], [0, len * 0.2], [-len * 0.06, len * 0.08]];
-    for (const f of [1, -1]) batch.add('iron', polygon(fl, (x, y) => [x, y]).translate(0, 0, f * r * 0.3).rotateY(Math.PI / 2), place(pts.at(-1).clone().add(V(0, -len * 0.08, a * len * 0.02)), { euler: [a * 0.65, 0, 0] }));
+    for (const f of [1, -1]) batch.add('iron', side(polygon(fl, (x, y) => [x, y]).translate(0, 0, f * r * 0.3), f).rotateY(Math.PI / 2), place(pts.at(-1).clone().add(V(0, -len * 0.08, a * len * 0.02)), { euler: [a * 0.65, 0, 0] }));
   }
   batch.add('iron', new THREE.SphereGeometry(r * 1.4, 8, 6), place(foot));
 }
@@ -475,11 +495,11 @@ export function bigWork(hull, batch, R, q, S, glows) {
     const Sb = R.sunburst, c = V(0, Sb.y, Sb.z), r = Sb.r, tilt = Sb.tilt ?? 0.25;
     const m = new THREE.Matrix4().compose(c, new THREE.Quaternion().setFromEuler(new THREE.Euler(-tilt, 0, 0)), V(1, 1, 1));
     const rays = []; for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, rr = i % 2 ? r * 0.55 : i % 4 ? r * 0.92 : r * 1.12; rays.push([Math.sin(a) * rr, Math.cos(a) * rr]); }
-    for (const f of [0.03, -0.03]) batch.add('gilt', polygon(rays, (x, y) => [x, y]).translate(0, 0, f * r), m);
+    for (const f of [0.03, -0.03]) batch.add('gilt', side(polygon(rays, (x, y) => [x, y]).translate(0, 0, f * r), f), m);
     batch.add('gilt', walls(rays, 0.06 * r), m);
     batch.add('gilt', lathe([[r * 0.52, 0], [r * 0.5, 0.08 * r], [r * 0.38, 0.16 * r], [0.001, 0.2 * r]], seg).rotateX(Math.PI / 2), new THREE.Matrix4().multiplyMatrices(m, place([0, 0, 0.06 * r])));
     batch.add('crystal', lathe([[0.001, 0], [r * 0.2, 0.06 * r], [0.001, 0.3 * r]], 6).rotateX(Math.PI / 2), new THREE.Matrix4().multiplyMatrices(m, place([0, 0, 0.2 * r])));
-    glows.push({ p: V(0, 0, 0.45 * r).applyMatrix4(m), size: r * 1.6, color: 0xffb23a, pulse: true, chan: 0 });
+    glows.push({ p: V(0, 0, 0.45 * r).applyMatrix4(m), size: r * 1.6, color: 'gem', pulse: true, chan: 0 });
   }
   if (q.level === 'far') return;
   // treasure chests on deck (the Galleon): banded in gilt, some with the lid open and gold glowing inside
@@ -493,7 +513,7 @@ export function bigWork(hull, batch, R, q, S, glows) {
       batch.add('wood', lid, at(new THREE.Matrix4().makeTranslation(0, h, -d / 2).multiply(new THREE.Matrix4().makeRotationX(-1.9)).multiply(new THREE.Matrix4().makeTranslation(0, 0, d / 2))));
       for (let i = 0; i < 7; i++) batch.add('gilt', new THREE.SphereGeometry(0.11 * k, 6, 4), at(place([(i / 6 - 0.5) * w * 0.8, h + 0.02 * k + (i % 2) * 0.06 * k, ((i * 3) % 5 / 4 - 0.5) * d * 0.6])));
       batch.add('crystal', lathe([[0.001, 0], [0.07 * k, 0.05 * k], [0.001, 0.26 * k]], 5), at(place([0.15 * w, h + 0.05 * k, 0], { euler: [0.3, 0, 0.4] })));
-      glows.push({ p: V(0, h + 0.3 * k, 0).applyMatrix4(m), size: 1.2 * k, color: 0xffc04a, pulse: true, chan: 0 });
+      glows.push({ p: V(0, h + 0.3 * k, 0).applyMatrix4(m), size: 1.2 * k, color: 'lamp', pulse: true, chan: 0 });
     } else {
       batch.add('wood', lid, at(place([0, h, 0])));
       batch.add('gilt', box(0.16 * k, 0.2 * k, 0.04 * k), at(place([0, h - 0.04 * k, d / 2 + 0.02 * k])));
@@ -503,14 +523,14 @@ export function bigWork(hull, batch, R, q, S, glows) {
   // hatch, its whip down to a net of treasure on its way up
   if (R.derrick) {
     const D = R.derrick, s = Math.sign(D.x), y0 = hull.deckY(D.z), postTop = V(D.x, y0 + D.post, D.z);
-    batch.add('wood', lathe([[0.26 * k, 0], [0.24 * k, D.post * 0.5], [0.2 * k, D.post]], Math.max(6, seg)), place([D.x, y0, D.z]));
+    batch.add('spar', lathe([[0.26 * k, 0], [0.24 * k, D.post * 0.5], [0.2 * k, D.post]], Math.max(6, seg)), place([D.x, y0, D.z]));
     for (const t of [0.15, 0.55, 0.92]) batch.add('brass', S.ring(lerp(0.26, 0.2, t) * k, 0.045 * k), place([D.x, y0 + D.post * t, D.z]));
     batch.add('brass', lathe([[0.3 * k, 0], [0.26 * k, 0.1 * k], [0.12 * k, 0.24 * k], [0.001, 0.5 * k]], Math.max(6, seg >> 1)), place(postTop));
     const heel = V(D.x - s * 0.35 * k, y0 + 1.0 * k, D.z), head = V(D.x - s * D.reach, D.top, D.z), d = head.clone().sub(heel);
-    batch.add('wood', lathe([[0.2 * k, 0], [0.16 * k, d.length() * 0.6], [0.12 * k, d.length()]], Math.max(6, seg >> 1)), place(heel, { dir: d }));
+    batch.add('spar', lathe([[0.2 * k, 0], [0.16 * k, d.length() * 0.6], [0.12 * k, d.length()]], Math.max(6, seg >> 1)), place(heel, { dir: d }));
     for (const t of [0.05, 0.5, 0.95]) batch.add('brass', S.ring(lerp(0.2, 0.12, t) * k * 1.05, 0.04 * k), place(heel.clone().lerp(head, t), { dir: d }));
     batch.add('dark', box(0.28 * k, 0.4 * k, 0.22 * k), place(head.clone().add(V(0, -0.3 * k, 0))));
-    const rr = 0.02 + R.length * 0.0004;
+    const rr = 0.030 * Math.pow(k, 0.8);
     batch.add('rope', tube([postTop.clone().add(V(0, -0.2 * k, 0)), postTop.clone().lerp(head, 0.5).add(V(0, -0.15, 0)), head], rr, 4, 2, false, 0.5), null);
     const load = V(head.x, D.load, head.z);
     batch.add('rope', tube([head.clone().add(V(0, -0.5 * k, 0)), load.clone().add(V(0, 0.9 * k, 0))], rr * 1.2, 4, 1), null);
@@ -523,6 +543,6 @@ export function bigWork(hull, batch, R, q, S, glows) {
       batch.add('rope', tube([load.clone().add(V(0, 0.9 * k, 0)), load.clone().add(o).add(V(0, -0.05 * k, 0)), load.clone().add(o.clone().multiplyScalar(0.8)).add(V(0, -0.68 * k, 0)), load.clone().add(V(0, -0.7 * k, 0))], 0.025 * k, 3, 3), null);
     }
     batch.add('crystal', lathe([[0.001, 0], [0.12 * k, 0.1 * k], [0.001, 0.5 * k]], 5), place(load.clone().add(V(0.2 * k, -0.05 * k, 0.1 * k)), { euler: [0.4, 0, -0.3] }));
-    glows.push({ p: load.clone(), size: 1.6 * k, color: 0xffb23a, pulse: true, chan: 0 });
+    glows.push({ p: load.clone(), size: 1.6 * k, color: 'gem', pulse: true, chan: 0 });
   }
 }

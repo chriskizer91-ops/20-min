@@ -7,7 +7,7 @@
 //   the guns (the guns' share), and down through the deck to the lift vents under the keel (the lift's share).
 //   Pulses of light run along them, brighter and faster for the system that gets more of the power.
 import * as THREE from 'three';
-import { clamp, lerp, place, lathe, tube, box } from '../ship/kit.js';
+import { lerp, place, lathe, tube, box } from '../ship/kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const golden = (i) => (i * 0.6180339 + 0.13) % 1;
@@ -65,18 +65,12 @@ export function furnaces(hull, batch, R, q, S, glows, lights, embers) {
       if (!q.allCrystals && i > 0) return;
       const cw = c.w / 0.42;
       add('brass', lathe([[0.04 * cw, -0.18 * cw], [0.12 * cw, -0.12 * cw], [0.13 * cw, -0.02 * cw], [0.21 * cw, 0.04 * cw], [0.24 * cw, 0.16 * cw], [0.21 * cw, 0.17 * cw], [0.18 * cw, 0.07 * cw]], seg), place([c.x, c.y, c.z]));
-      const H = c.h, W = c.w, g = lathe([[0.001, -0.08 * H], [0.44 * W, 0.04 * H], [0.5 * W, 0.36 * H], [0.47 * W, 0.58 * H], [0.001, H]], 6).toNonIndexed();
-      const P = g.attributes.position, U = g.attributes.uv, cr = rects.crystal;
-      for (let j = 0; j < P.count; j++) {
-        const u = 0.5 + 0.5 * (P.getX(j) / (0.5 * W)) * 0.62, v = clamp(1 - P.getY(j) / H, 0, 1);
-        U.setXY(j, lerp(cr.u0, cr.u1, u), 1 - lerp(cr.v0, cr.v1, lerp(0.02, 0.8, v)));
-      }
+      const H = c.h, W = c.w, g = lathe([[0.001, -0.08 * H], [0.40 * W, 0.04 * H], [0.52 * W, 0.40 * H], [0.45 * W, 0.62 * H], [0.001, H]], 6);
       // each crystal is numbered (0..1, scattered): it goes dark once the crystals' health falls to its number
       const tag = golden(gemIndex++) * 0.98 + 0.01;
       add('gem', g, place([c.x, c.y + 0.02 * k, c.z], { spin: i * 0.7 + 0.3 }), { tag });
-      glows.push({ p: V(c.x, c.y + H * 0.45, c.z).applyMatrix4(m0), size: H * 1.6, color: 0xff9a2a, pulse: true, chan: 1, tag });
+      glows.push({ p: V(c.x, c.y + H * 0.45, c.z).applyMatrix4(m0), size: H * 1.5, color: 'gem', pulse: true, chan: 1, tag });
       embers.push({ p: V(c.x, c.y + H * 0.6, c.z).applyMatrix4(m0), r: W, h: H, tag });
-      if (i === 0) glows.push({ p: V(c.x, c.y + H * 0.38, c.z).applyMatrix4(m0), size: H * 0.55, color: 0xb25cff, pulse: true, chan: 1, tag });
       crownTop = Math.max(crownTop, c.y + H);
     });
     // a brass halo round the crown, on three thin stays
@@ -101,8 +95,8 @@ export function furnaces(hull, batch, R, q, S, glows, lights, embers) {
       add('brass', lathe([[0.12 * kv, 0], [0.16 * kv, 0.1 * kv], [0.06 * kv, 0.24 * kv], [0.001, 0.42 * kv]], seg), place([0, ct - 0.02, 0]), cage);
       add('iron', S.ring(cr, 0.07 * k), place([0, cb, 0]), cage);
     }
-    glows.push({ p: V(0, 0.2 * k + h * 0.45, 0).applyMatrix4(m0), size: r * 2.6, color: 0xff8a2a, chan: 8 });
-    lights.push({ p: V(0, cupY + 0.6 * k, 0).applyMatrix4(m0), power: 2.2 * k * R.length / 25 + 1 });
+    glows.push({ p: V(0, 0.2 * k + h * 0.45, 0).applyMatrix4(m0), size: r * 2.0, color: 'lamp', chan: 8 });
+    lights.push({ p: V(0, cupY + 0.6 * k, 0).applyMatrix4(m0), glow: Math.pow(cupY - 0.2 * k, 2) * 0.55 });
     out.push({ z: cl.z, r: r * 1.2, y0 });
   }
   return out;
@@ -114,7 +108,7 @@ function conduit(batch, pts, sys, q, S, r = 0.095) {
   const n = Math.max(4, Math.round(len * (q.level === 'full' ? 3 : 1)));
   const g = new THREE.TubeGeometry(curve, n, r, q.level === 'full' ? 7 : 4, false);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 1.6);
-  batch.add('flow', g, null, { tag: sys });
+  batch.add('flow', g, null, { tag: sys / 3 });
   if (q.level !== 'full') return;
   const clamps = Math.floor(len / (r * 11.5));
   for (let i = 1; i < clamps; i++) {
