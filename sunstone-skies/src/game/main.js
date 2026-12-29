@@ -13,7 +13,7 @@ import { FLEET } from '../fleet/index.js';
 import { fleetArt } from '../fleet/materials.js';
 import { buildFleetShip } from '../fleet/build.js';
 import { regionAt, MAP, THINNING, heightAt } from './world.js';
-import { U, makeLight, LOOK_FOR } from '../look/light.js';
+import { U, makeLight, LOOKS, LOOK_FOR } from '../look/light.js';
 import { makeSky, makeReflections } from '../look/air.js';
 import { makeClouds } from '../look/clouds.js';
 import { makeLand } from '../look/land.js';
@@ -37,6 +37,8 @@ import { makePhoto } from './photo.js';
 import { makeGuide } from './guide.js';
 import { makeSettingsPanel } from './settings-panel.js';
 import { makeExplore } from './explore.js';
+import { icon, fillIcons, silhouette, skyArt } from './icons.js';
+import { makeDial, makeCompass, makeSight, drawChart, paintMap, ringArt } from './hud.js';
 import minimapUrl from '../../assets/map/minimap.webp';
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +54,7 @@ const POWER_MODES = ['yours', 'sails', 'guns'];
 const POWER_SHARES = { sails: { sails: 0.6, guns: 0.2, lift: 0.2 }, guns: { sails: 0.2, guns: 0.6, lift: 0.2 } };
 
 async function main() {
+  fillIcons();
   const canvas = $('stage');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // the edges are smoothed in stage.js
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -106,8 +109,9 @@ async function main() {
     Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 8 });
     sun.shadow.camera.updateProjectionMatrix();
     cam.dist = camDistFor(R);
-    $('ship-name').textContent = R.name; $('ship-cls').textContent = `${R.cls} · ${R.length} m`;
+    $('ship-name').textContent = R.name; $('ship-cls').textContent = R.cls;
     for (const b of $('ships').children) b.setAttribute('aria-pressed', String(b.dataset.ship === id));
+    if (!$('port').hidden) frameView();
   }
   // the Captain's parts, skills and tuning, on the ship: how she flies and fires, and what she shows
   function outfit() {
@@ -128,11 +132,25 @@ async function main() {
   }
   const nextPower = () => { setPower(POWER_MODES[(POWER_MODES.indexOf(powerMode) + 1) % POWER_MODES.length]); toast(powerMode === 'yours' ? 'Crystal power: your own tuning' : `Crystal power to the ${powerMode}`); };
 
+  const atTitle = () => !$('start').hidden;
+
   // ---------- the camera: behind the ship, swung round it by the mouse or a drag ----------
   const cam = { yaw: 0, pitch: 0.2, dist: 40, zoom: 1, look: new THREE.Vector3(), shake: 0 };
   const camDistFor = (R) => R.length * 1.35 + 16;
+  const TITLE = { sun: Math.atan2(LOOKS.golden.sun[0], LOOKS.golden.sun[2]), round: 3.69, up: 0.05, far: 1.06, bow: 2.74, from: [2500, 760, -2600] }; // the title camera: how far round from the sun, how high, how many ship lengths off; where she points, from the sun, and where she starts
   const aimPoint = new THREE.Vector3();
   let locked = null, reach = true;
+  // on the title screen: close by her side in the low light, drifting slowly round. Where it stands is measured from the
+  // golden sun, just out of the picture on the right, and it goes by the game's clock
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function titleCamera() {
+    const L = player.ship.recipe.length, t = still ? 12 : time, near = still ? 0 : Math.exp(-t / 2.6);
+    const a = TITLE.sun + TITLE.round + Math.sin(t * 0.045) * 0.2 + near * 0.3, up = TITLE.up + Math.sin(t * 0.06 + 1) * 0.05 + near * 0.12;
+    const target = player.pos.clone().add(new THREE.Vector3(0, L * 0.3, 0)), d = (L * TITLE.far + 7) * (1 + near * 0.9);
+    cam.look.set(-Math.sin(a) * Math.cos(up), -Math.sin(up), -Math.cos(a) * Math.cos(up));
+    camera.position.copy(target).addScaledVector(cam.look, -d); camera.lookAt(target);
+    locked = null; aimPoint.copy(target);
+  }
   function placeCamera(dt, inp) {
     const sens = (inp.locked ? 0.0026 : touch ? 0.0042 : 0.005) * settings.sensitivity;
     cam.yaw -= inp.look.x * sens;
@@ -198,7 +216,7 @@ async function main() {
   const director = makeDirector({
     captain: () => cap, raiders, player: () => player, classOf: (id) => SHIPS.find((s) => s.id === id).cls,
     compass: (a) => COMPASS[Math.round(compassDeg(a) / 45) % 8],
-    ui: { banner, toast, choice: (on) => { $('choice').hidden = !on; }, port: (open) => (open ? enterPort() : leavePort()) },
+    ui: { banner, toast, choice, port: (open) => (open ? enterPort() : leavePort()) },
   });
   const W = director.W;
   function reward(gone) {
@@ -225,24 +243,35 @@ async function main() {
   }
   function leavePort() { if (cap.ship !== player.ship.recipe.id) fly(cap.ship); else outfit(); garage.close(); cam.zoom = 1; frameView(); emit('mode', { mode: 'flight' }); }
   // in port the garage covers the right of the screen, so the view moves over to put the ship in the space left
+  const portZoom = () => (player.ship.recipe.length < 20 ? 0.56 : 0.72);
   function frameView() {
-    const w = innerWidth, h = innerHeight, panel = $('port').hidden ? 0 : $('port').getBoundingClientRect().width + 16;
-    if (panel) camera.setViewOffset(w, h, panel / 2, 0, w, h); else camera.clearViewOffset();
+    const w = innerWidth, h = innerHeight, panel = $('port').hidden ? 0 : $('port').getBoundingClientRect().width;
+    if (atTitle()) camera.setViewOffset(w, h, -w * 0.19, h * 0.09, w, h); // the name and the choices are on the left
+    else if (panel) { // and up a little, so the middle of the ship is in the middle of it
+      const L = player.ship.recipe.length, up = (L * 0.2 + 1.2) / (cam.dist * portZoom()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * h;
+      camera.setViewOffset(w, h, panel / 2, up, w, h);
+    } else camera.clearViewOffset();
   }
 
   // ---------- the ship buttons and the help ----------
   for (const R of SHIPS) {
     const b = document.createElement('button');
-    b.type = 'button'; b.dataset.ship = R.id; b.innerHTML = `<b>${R.name}</b><small>${R.cls}</small>`;
+    b.type = 'button'; b.dataset.ship = R.id; b.title = R.cls; b.innerHTML = `${silhouette(R.id)}<b>${R.name}</b><small>${R.cls}</small>`;
     b.addEventListener('click', () => { if (W.mode !== 'campaign' || (W.state === 'port' && cap.ships.includes(R.id))) { P.chooseShip(cap, R.id); fly(R.id); garage.render(); } });
     $('ships').append(b);
   }
-  const toggleHelp = () => { const h = $('help'); h.hidden = !h.hidden; $('btn-help').hidden = !h.hidden; };
+  const toggleHelp = () => { const h = $('help'); h.hidden = !h.hidden; $('btn-help').setAttribute('aria-expanded', String(!h.hidden)); };
+  // the other ships (free flight and exploring): when it's calm and the mouse is free, or while Tab is held
+  let tab = false;
+  addEventListener('keydown', (e) => { if (e.key === 'Tab' && flying() && !paused && !e.target.closest?.('button')) { e.preventDefault(); tab = true; } });
+  addEventListener('keyup', (e) => { if (e.key === 'Tab') tab = false; });
+  addEventListener('blur', () => { tab = false; });
   $('btn-help').addEventListener('click', toggleHelp);
-  const mini = $('minimap'), mctx = mini.getContext('2d'), mimg = new Image(); mimg.src = minimapUrl;
+  const mini = $('minimap'), mctx = mini.getContext('2d'), mimg = new Image(); let mapArt = null;
+  mimg.onload = () => { mapArt = paintMap(mimg); }; mimg.src = minimapUrl;
   // the map's drawing size follows its size on screen (small in the corner, or big in the middle), so it stays sharp
   const sizeMap = () => { const r = mini.getBoundingClientRect(); mini.width = Math.round(r.width * devicePixelRatio); mini.height = Math.round(r.height * devicePixelRatio); mctx.imageSmoothingQuality = 'high'; };
-  const bigMap = () => { mini.classList.toggle('map-big'); sizeMap(); };
+  const bigMap = () => { document.body.classList.toggle('map-open', mini.classList.toggle('map-big')); sizeMap(); };
   // exploring, a click on the big map sets a waypoint there; otherwise a click makes the map bigger or smaller
   mini.addEventListener('click', (e) => {
     if (W.mode === 'explore' && mini.classList.contains('map-big')) {
@@ -251,11 +280,15 @@ async function main() {
     }
     bigMap();
   });
+  mini.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); bigMap(); } });
 
   const input = makeInput(canvas, document.body);
   canvas.addEventListener('pointerdown', () => setTimeout(() => $('touch-hint').classList.add('gone'), 4000), { once: true });
+  // full size on a laptop's 1500 x 870, up with a bigger screen, and down more slowly than the window, to stay readable
+  const fitFor = (w, h) => { const k = Math.min(h / 870, w / 1480); return Math.max(0.7, Math.min(1.75, k < 1 ? k ** 0.6 : k)).toFixed(3); };
   function resize() {
     const w = innerWidth, h = innerHeight;
+    document.documentElement.style.setProperty('--fit', fitFor(w, h)); // the HUD grows with the screen
     renderer.setSize(w, h, false); stage.resize(renderer.domElement.width, renderer.domElement.height);
     camera.aspect = w / h; camera.fov = w < h ? 68 : 55; camera.updateProjectionMatrix(); frameView();
     camera.userData.pixelScale = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
@@ -286,25 +319,41 @@ async function main() {
     else cap = P.load() ?? P.newCaptain();
     document.body.classList.toggle('free', mode !== 'campaign');
     document.body.classList.toggle('exploring', mode === 'explore');
-    $('start').hidden = true;
-    powerMode = 'yours'; player = null; fly(cap.ship);
+    $('start').hidden = true; document.body.classList.remove('at-title');
+    if (player) scene.remove(player.ship.root);
+    setPower('yours'); cam.yaw = 0; cam.pitch = 0.2; region = ''; player = null; fly(cap.ship);
     director.begin(mode);
     light.go(mode === 'campaign' ? LOOK_FOR[cap.chart] : 'golden', 0);
-    abilities.reset(); updatePurse();
+    abilities.reset(); updatePurse(); frameView(); input.flush();
     emit('mode', { mode: W.state === 'port' ? 'port' : 'flight' });
   }
-  $('start-continue').hidden = !P.load();
-  if (P.load()) $('start-new').textContent = 'A new Captain (starts over)';
+  const again = $('start-new');
+  if (P.load()) { // a Captain to carry on with: that's the main choice, and says where they are
+    const at = P.on(cap);
+    $('start-continue').hidden = false;
+    $('s-where').textContent = `The ${NAMES[cap.ship]} · ${P.CHARTS[cap.chart].name}, voyage ${at.voyage} · ${cap.shards.toLocaleString()} shards`;
+    again.className = 'way'; again.innerHTML = `${icon('captain')}<span>A new Captain</span><small>starts over</small>`;
+  }
   $('start-continue').addEventListener('click', () => begin('campaign'));
   // with a Captain saved, a new one takes a second click: the saved one is forgotten
   $('start-new').addEventListener('click', (e) => {
     const b = e.currentTarget;
-    if (P.load() && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Click again to start over: the saved Captain is forgotten'; return; }
+    if (P.load() && !b.dataset.sure) { b.dataset.sure = '1'; b.querySelector('span').textContent = 'Click again to start over'; b.querySelector('small').textContent = 'the saved Captain is forgotten'; return; }
     begin('campaign', true);
   });
+  addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.repeat && atTitle() && $('settings').hidden && !document.activeElement?.matches('button')) (P.load() ? $('start-continue') : again).click(); });
+  // a button pressed with the mouse in flight lets go of the keyboard, or Space would press it again
+  addEventListener('click', (e) => { if (e.detail && $('start').hidden && W.state !== 'port') e.target.closest?.('button')?.blur(); });
   $('start-free').addEventListener('click', () => begin('free'));
   $('start-explore').addEventListener('click', () => begin('explore'));
-  fly(cap.ship);
+  // the charts on the title screen show their skies: the world behind turns to that light
+  for (const b of document.querySelectorAll('.diff')) {
+    b.insertAdjacentHTML('afterbegin', skyArt(b.dataset.sky));
+    if (!P.chartOpen(cap, b.dataset.sky)) b.insertAdjacentHTML('beforeend', icon('lock'));
+    b.addEventListener('click', () => { light.go(LOOK_FOR[b.dataset.sky], still ? 0 : 3); for (const q of document.querySelectorAll('.diff')) q.setAttribute('aria-pressed', String(q === b)); });
+  }
+  // on the title: the Captain's own ship if she's a big one, or the Frigate
+  { const own = cap.ship; fly(['brig', 'frigate', 'galleon', 'manowar'].includes(own) ? own : 'frigate'); cap.ship = own; titleStart(); player.sail = 0.85; player.speed = player.H.vmax * 0.7; }
   resize();
 
   // ---------- pausing: for the settings and the photo camera the world stops, and keeps being drawn ----------
@@ -315,14 +364,15 @@ async function main() {
     if (!on) input.flush(); // whatever the mouse and keys did meanwhile isn't flying
     emit('pause', { paused });
   }
-  const flying = () => $('start').hidden && W.state !== 'port' && !!player;
-  const mode = () => (!$('start').hidden ? 'title' : photo.on ? 'photo' : W.state === 'port' ? 'port' : 'flight');
+  const flying = () => !atTitle() && W.state !== 'port' && !!player;
+  const mode = () => (atTitle() ? 'title' : photo.on ? 'photo' : W.state === 'port' ? 'port' : 'flight');
 
   // ---------- around the flying: sound, the firing board, the photo camera, the guide, the settings, exploring ----------
   const sound = makeSound({ mode, paused: () => paused, player: () => player, gunnery: () => gunnery, cam,
     fighting: () => W.state === 'fight', surging: () => abilities.surging });
   const board = makeBoard({ gunnery: () => gunnery, player: () => player, locked: () => locked, reach: () => reach, battery: () => batteryFor(cam.yaw),
-    flying: () => flying() && !paused && W.mode !== 'explore' });
+    flying: () => flying() && !paused && W.mode !== 'explore',
+    foes: () => raiders.list.filter((r) => !r.f.down).map((r) => ({ at: Math.atan2(r.f.pos.x - player.pos.x, r.f.pos.z - player.pos.z) - player.heading, locked: r === locked })) });
   const photo = makePhoto({ camera, renderer, scene, draw: () => stage.render(), player: () => player, cam, canFly: () => flying() && !player.down && !paused, pause: setPaused, input });
   const guide = makeGuide({ player: () => player, cam, flying: () => flying() && !paused && !photo.on });
   const settingsPanel = makeSettingsPanel({ pause: setPaused, flying: () => flying() && !photo.on, guideAgain: () => guide.again(), testSound: () => { sound.unlock().then(() => sound.test()); } });
@@ -337,115 +387,161 @@ async function main() {
     settingsPanel.open();
   });
 
-  // ---------- the HUD ----------
-  let region = '', regionTimer = 0, hudTimer = 0, hurt = 0;
+  // ---------- the HUD (its drawn parts are in hud.js) ----------
+  let region = '', regionTimer = 0, flown = 0, hudTimer = 0, hurt = 0, hurtShown = 0, quiet = 0, purseWas = '';
+  const dial = makeDial(), compass = makeCompass(), sight = makeSight(camera);
+  $('map-ring').innerHTML = ringArt();
+  const uiScale = () => settings.hudScale * (parseFloat(document.documentElement.style.getPropertyValue('--fit')) || 1);
+  const put = (id, text) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
   const flash = (el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
-  function banner(title, line) { $('banner-title').textContent = title; $('banner-line').textContent = line; flash($('banner')); }
-  function toast(text) { const t = $('toast'); t.textContent = text; flash(t); }
+  // a banner; while one is up, the name of a new region waits its turn
+  function banner(title, line) { put('banner-title', title); put('banner-line', line ? line[0].toUpperCase() + line.slice(1) : ''); $('region').classList.remove('on'); flash($('banner')); quiet = 5; }
+  function toast(text) { put('toast', text); flash($('toast')); }
+  // after a wave: what each choice would mean, in numbers
+  function choice(show) {
+    $('choice').hidden = !show; document.body.classList.toggle('show-choice', show);
+    if (!show) return;
+    put('c-fly', `The hold pays ×${P.holdBonus({ ...cap, streak: cap.streak + 1 }).toFixed(1)} when it's banked, but the damage stays.`);
+    put('c-port', `Bank ${Math.round(cap.hold * P.holdBonus(cap)).toLocaleString()} shards, repair her and visit the garage.`);
+  }
+  // which side a shot came from: the red comes in from there
+  const side = new THREE.Vector3();
+  on('hit', (d) => {
+    if (d.target !== 'player') return;
+    side.copy(d.at).sub(player.pos); const from = Math.atan2(side.x, side.z) - Math.atan2(cam.look.x, cam.look.z);
+    $('hurt').style.setProperty('--x', (-Math.sin(from)).toFixed(2)); $('hurt').style.setProperty('--y', (-Math.cos(from) * 0.8).toFixed(2));
+  });
+
   const proj = new THREE.Vector3();
   function tags() {
-    const W2 = innerWidth / 2, H2 = innerHeight / 2, placed = [];
+    const ui = uiScale(), W2 = innerWidth / 2, H2 = innerHeight / 2, placed = [];
     for (const r of raiders.list) {
       let el = r.tag;
       if (!el) {
-        el = r.tag = document.createElement('div'); el.className = 'tag';
-        el.innerHTML = `<span class="arrow">▲</span><b>${r.R.cls}</b> <span class="d"></span>${PARTS.map((k) => `<span class="meter ${k}"><i></i></span>`).join('')}`;
+        el = r.tag = document.createElement('div'); el.className = `tag${r.captain ? ' captain' : ''}`;
+        el.innerHTML = `<span class="who"><b></b><span class="d"></span></span><span class="meters">${PARTS.map((k) => `<span class="meter ${k}"><i></i></span>`).join('')}</span><span class="arrow"></span>`;
+        el.querySelector('b').textContent = r.captain ? r.name : r.R.cls;
         $('tags').append(el);
       }
       if (r.f.down) { el.remove(); continue; }
-      proj.copy(r.f.pos); proj.y += r.R.length * 0.45 + 3; proj.project(camera);
-      // in pixels from the middle of the screen; off screen (or behind), pinned to the edge in its direction
+      proj.copy(r.f.pos); proj.y += r.R.length * 0.5 + 3; proj.project(camera);
+      // in pixels from the middle of the screen; off screen (or behind), held at the edge she's nearest to
       const behind = proj.z > 1;
       let x = proj.x * W2 * (behind ? -1 : 1), y = -proj.y * H2 * (behind ? -1 : 1);
-      const ax = W2 - 50, ay = H2 - 46, k = Math.max(Math.abs(x) / ax, Math.abs(y) / ay);
-      const edge = behind || k > 1;
-      if (edge) { x /= Math.max(k, 1e-6); y /= Math.max(k, 1e-6); }
-      el.classList.toggle('edge', edge); el.classList.toggle('locked', r === locked);
-      placed.push({ el, x: W2 + x, y: H2 + y + (edge && y > 0 ? 40 : 0) });
-      if (edge) el.querySelector('.arrow').style.transform = `rotate(${Math.atan2(x, -y)}rad)`;
-      el.querySelector('.d').textContent = `${Math.round(r.f.pos.distanceTo(player.pos))} m`;
-      PARTS.forEach((k, i) => { el.children[3 + i].firstChild.style.width = `${r.f.frac(k) * 100}%`; });
+      const edge = behind || Math.abs(x) > W2 - 40 || y < -H2 + 50 || y > H2 - 20;
+      const aside = behind || Math.abs(x) > W2 - 40;
+      if (aside) { x = (x < 0 ? -1 : 1) * (W2 - 74 * ui); y = Math.max(-H2 * 0.4, Math.min(H2 * 0.3, y)); } // round to the side: turn that way
+      else if (edge) y = y < 0 ? -H2 + 190 * ui : H2 - 60 * ui;
+      el.classList.toggle('edge', edge); el.classList.toggle('locked', r === locked); el.classList.toggle('whole', PARTS.every((k) => r.f.frac(k) > 0.995));
+      placed.push({ el, x: W2 + x, y: H2 + y });
+      el.querySelector('.arrow').style.transform = aside ? `rotate(${x < 0 ? -90 : 90}deg)` : edge && y > 0 ? 'rotate(180deg)' : '';
+      const d = `${Math.round(r.f.pos.distanceTo(player.pos)).toLocaleString()} m`, dEl = el.querySelector('.d'); if (dEl.textContent !== d) dEl.textContent = d;
+      el.querySelectorAll('.meter i').forEach((i, n) => { i.style.width = `${(r.f.frac(PARTS[n]) * 100).toFixed(0)}%`; });
     }
-    // tags that would land on top of each other are stacked instead
-    placed.sort((a, b) => a.y - b.y);
+    // marks that would land on top of each other are stacked instead
+    placed.sort((a, b) => b.y - a.y);
     placed.forEach((a, i) => {
-      for (let j = 0; j < i; j++) { const b = placed[j]; if (Math.abs(a.x - b.x) < 84 && a.y - b.y < 40) a.y = b.y + 40; }
-      a.el.style.transform = `translate(${a.x}px, ${a.y}px) translate(-50%, -100%)`;
+      for (let j = 0; j < i; j++) { const b = placed[j]; if (Math.abs(a.x - b.x) < 100 * ui && b.y - a.y < 30 * ui) a.y = b.y - 30 * ui; }
+      a.el.style.transform = `translate(${(a.x / ui).toFixed(1)}px, ${(a.y / ui).toFixed(1)}px) translate(-50%, -100%)`;
     });
     for (const el of [...$('tags').children]) if (!raiders.list.some((r) => r.tag === el)) el.remove();
   }
+  // the chart: small and round with her in the middle, or all of Aethermoor (M)
+  function chart() {
+    if (!mapArt) return;
+    const box = mini.getBoundingClientRect(); if (Math.abs(box.width * devicePixelRatio - mini.width) > 1) sizeMap();
+    drawChart(mctx, mini.width, mini.height, { art: mapArt, MAP, at: player.pos, heading: player.heading, look: player.heading + cam.yaw, big: mini.classList.contains('map-big'), extra: explore.drawMap,
+      foes: raiders.list.filter((q) => !q.f.down).map((q) => ({ x: q.f.pos.x, z: q.f.pos.z, locked: q === locked, captain: !!q.captain })) });
+  }
   function hud(dt, battery) {
-    hudTimer -= dt;
+    hudTimer -= dt; quiet = Math.max(0, quiet - dt);
     hurt = Math.max(0, hurt - dt * 1.2);
-    $('hurt').style.opacity = String(Math.max(hurt, player.down ? 0.6 : 0));
+    // the red swells and fades, it never snaps; badly holed or going down, some of it stays
+    const low = player.down ? 0.75 : player.frac('hull') < 0.25 ? 0.3 + Math.sin(time * 2.2) * 0.08 : 0;
+    if (low && hurt < 0.05) { $('hurt').style.setProperty('--x', '0'); $('hurt').style.setProperty('--y', '0'); }
+    hurtShown += (Math.max(hurt, low) - hurtShown) * (1 - Math.exp(-dt * 9)); $('hurt').style.opacity = hurtShown.toFixed(3);
     const n = gunnery.count(battery), rl = gunnery.ready[battery], full = gunnery.reload(battery);
-    $('battery-name').textContent = n ? BATTERY_NAMES[battery] : `No ${BATTERY_NAMES[battery].toLowerCase()}`;
-    $('battery-count').textContent = !n ? '–' : locked && !reach ? 'out of reach' : `${n} gun${n > 1 ? 's' : ''}`;
-    $('reload-bar').style.width = `${n ? (1 - rl / full) * 100 : 0}%`;
-    $('aim').className = locked ? (reach ? 'locked' : 'locked far') : '';
+    put('battery-name', n ? BATTERY_NAMES[battery] : `No ${BATTERY_NAMES[battery].toLowerCase()}`);
+    put('battery-count', !n ? '–' : locked && !reach ? 'out of reach' : `${n} gun${n > 1 ? 's' : ''}`);
+    sight(dt, { guns: n, wait: n ? Math.max(0, rl / full) : 1, target: locked, reach, aimPoint });
     tags();
+    const calm = W.state !== 'fight' && W.state !== 'port';
+    document.body.classList.toggle('show-ships', tab || (calm && W.state !== 'after' && !input.locked && !player.down));
+    if (input.locked || (flown += dt) > 25) document.body.classList.add('aimed'); // the hint about the mouse goes once it's used, or after a while
+    // the compass follows the view; a mark for each raider, and the way to go when exploring
+    const bearing = (v) => compassDeg(Math.atan2(v.x - player.pos.x, v.z - player.pos.z)), way = explore.course ? explore.course.points[explore.course.next] : explore.waypoint;
+    const marks = raiders.list.filter((q) => !q.f.down).map((q) => ({ at: bearing(q.f.pos), kind: q === locked ? 'locked' : q.captain ? 'captain' : 'foe' }));
+    if (way) marks.push({ at: bearing(way), kind: 'way' });
+    compass(compassDeg(player.heading + cam.yaw), compassDeg(player.heading), marks, uiScale());
     if (hudTimer > 0) return;
     hudTimer = 0.1;
-    $('r-speed').textContent = `${Math.round(player.speed * 3.6)} km/h`;
-    $('r-height').textContent = `${Math.round(player.pos.y).toLocaleString()} m`;
-    $('r-sail').textContent = `${Math.round(player.sail * 100)}%`;
-    $('sail-bar').style.width = `${player.sail * 100}%`;
+    put('r-speed', String(Math.round(player.speed * 3.6)));
+    put('r-height', `${Math.round(player.pos.y).toLocaleString()} m`);
+    put('r-sail', `${Math.round(player.sail * 100)}%`);
+    dial(player.speed / player.H.vmax, player.sail);
     for (const k of PARTS) {
       $(`h-${k}`).style.width = `${player.frac(k) * 100}%`;
-      $(`n-${k}`).textContent = Math.ceil(player.health[k]);
+      put(`n-${k}`, String(Math.ceil(player.health[k])));
       $(`row-${k}`).classList.toggle('low', player.frac(k) < 0.3);
     }
     updatePurse();
     abilityBar();
+    if (W.state === 'after') $('c-time').style.transform = `scaleX(${Math.max(0, W.choiceTimer / 25)})`;
     const deg = compassDeg(player.heading);
-    $('compass').textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} ${Math.round(deg)}°`;
+    put('compass-text', `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} ${Math.round(deg)}°`);
     const w = $('warn');
     if (player.down) w.hidden = true;
-    else if (player.frac('crystals') < 0.5) { w.hidden = false; w.textContent = 'The crystals are cracked: she\'s sinking'; }
-    else if (player.pos.y > THINNING - 350) { w.hidden = false; w.textContent = 'Nearing the Thinning: the crystals can\'t lift you higher'; }
-    else if (Math.abs(player.pos.x) > MAP.w / 2 + 1500 || Math.abs(player.pos.z) > MAP.h / 2 + 1500) { w.hidden = false; w.textContent = 'Open sea: Aethermoor is behind you'; }
+    else if (player.frac('crystals') < 0.5) { w.hidden = false; put('warn', 'The crystals are cracked: she\'s sinking'); }
+    else if (player.pos.y > THINNING - 350) { w.hidden = false; put('warn', 'Nearing the Thinning: the crystals can\'t lift you higher'); }
+    else if (Math.abs(player.pos.x) > MAP.w / 2 + 1500 || Math.abs(player.pos.z) > MAP.h / 2 + 1500) { w.hidden = false; put('warn', 'Open sea: Aethermoor is behind you'); }
     else w.hidden = true;
     const r = regionAt(player.pos.x, player.pos.z);
-    if (r !== region && (regionTimer -= 0.1) <= 0) { region = r; regionTimer = 2; const el = $('region'); el.textContent = r; flash(el); }
-    // the corner map, with the ship as a gold arrow and the raiders as red dots
-    if (mimg.complete && mimg.naturalWidth) {
-      const W2 = mini.width, H2 = mini.height;
-      mctx.drawImage(mimg, 0, 0, W2, H2);
-      const x = (player.pos.x / MAP.w + 0.5) * W2, y = (player.pos.z / MAP.h + 0.5) * H2, s = Math.max(5, W2 / 40);
-      mctx.fillStyle = '#ff4636'; mctx.strokeStyle = '#3a1631'; mctx.lineWidth = Math.max(1, s / 5);
-      for (const q of raiders.list) if (!q.f.down) { mctx.beginPath(); mctx.arc((q.f.pos.x / MAP.w + 0.5) * W2, (q.f.pos.z / MAP.h + 0.5) * H2, s * 0.45, 0, Math.PI * 2); mctx.fill(); mctx.stroke(); }
-      explore.drawMap(mctx, W2, H2, mini.classList.contains('map-big'));
-      mctx.save(); mctx.translate(x, y); mctx.rotate(-player.heading + Math.PI);
-      mctx.fillStyle = '#e2bd67'; mctx.lineWidth = Math.max(1.5, s / 4);
-      mctx.beginPath(); mctx.moveTo(0, -s * 1.3); mctx.lineTo(s * 0.8, s); mctx.lineTo(0, s * 0.45); mctx.lineTo(-s * 0.8, s); mctx.closePath(); mctx.fill(); mctx.stroke();
-      mctx.restore();
-    }
+    if (r !== region && quiet <= 0 && W.state !== 'port' && (regionTimer -= 0.1) <= 0) { region = r; regionTimer = 2; put('region', r); flash($('region')); }
+    if (W.state !== 'port') chart();
   }
 
   // the shards, the hold, the voyage and the Captain's level
   function updatePurse() {
     if (!player) return;
     const lv = P.levelOf(cap.renown);
-    if (W.mode === 'explore') { $('purse').innerHTML = 'Exploring · no raiders'; $('level').hidden = true; return; }
-    if (W.mode === 'free') { $('purse').innerHTML = `Free flight · wave <b>${W.n + 1}</b> · downed <b>${downed}</b>`; $('level').hidden = true; return; }
-    const at = P.on(cap);
-    $('purse').innerHTML = `${P.CHARTS[cap.chart].name} · voyage <b>${at.voyage}</b> · wave <b>${at.wave}</b> of ${P.wavesIn(at.voyage)} · danger <b>${P.danger(cap)}</b> · hold <b>${cap.hold}</b>${cap.streak ? ` ×${P.holdBonus(cap).toFixed(1)}` : ''} · shards <b>${cap.shards.toLocaleString()}</b>`;
-    $('level').hidden = false;
-    $('level-n').textContent = lv.level;
+    let html;
+    if (W.mode === 'explore') html = `<span class="n">${regionAt(player.pos.x, player.pos.z)}</span><span class="v">Aethermoor</span>`;
+    else if (W.mode === 'free') html = `<span class="n">Free flight</span><span class="v">Wave <b>${W.n + 1}</b> · downed <b>${downed}</b></span>`;
+    else {
+      const at = P.on(cap), waves = P.wavesIn(at.voyage);
+      const pips = Array.from({ length: waves }, (_, i) => `<i class="${i + 1 < at.wave ? 'won' : i + 1 === at.wave ? 'now' : ''}${i + 1 === waves ? ' last' : ''}"></i>`).join('');
+      html = `<span class="n">${P.CHARTS[cap.chart].name}</span><span class="v">Voyage <b>${at.voyage}</b> · wave <b>${at.wave}</b> of ${waves} · danger <b>${P.danger(cap)}</b></span><span class="pips" aria-hidden="true">${pips}</span>`
+        + `<span class="m"><span title="In the hold: banked in port">${icon('hold')}${cap.hold.toLocaleString()} <small>${cap.streak ? `×${P.holdBonus(cap).toFixed(1)} ` : ''}in the hold</small></span><span title="Shards">${icon('shard')}${cap.shards.toLocaleString()} <small>shards</small></span></span>`;
+    }
+    $('level').hidden = W.mode !== 'campaign';
+    if (html !== purseWas) { purseWas = html; $('purse').innerHTML = html; }
+    put('level-n', String(lv.level));
     $('level-bar').style.width = `${lv.need ? (lv.into / lv.need) * 100 : 100}%`;
-    $('level-pts').textContent = P.skillPoints(cap) > 0 ? ` · ${P.skillPoints(cap)} to spend` : '';
+    put('level-pts', P.skillPoints(cap) > 0 ? ` · ${P.skillPoints(cap)} to spend` : '');
   }
   function abilityBar() {
     const have = new Map(abilities.view().map((a) => [a.id, a]));
+    let i = 0;
     for (const el of $('abilities').querySelectorAll('[data-ability]')) {
       const a = have.get(el.dataset.ability);
       el.hidden = !a;
       if (!a) continue;
-      el.classList.toggle('on', a.on); el.classList.toggle('ready', a.wait <= 0);
-      el.querySelector('i').style.height = `${a.wait * 100}%`;
-      el.querySelector('small').textContent = a.on ? 'now' : a.wait > 0 ? `${Math.ceil(a.left)} s` : 'ready';
+      el.style.setProperty('--i', String(i++)); el.style.setProperty('--back', `${((1 - a.wait) * 100).toFixed(0)}%`);
+      el.classList.toggle('on', a.on); el.classList.toggle('ready', a.wait <= 0); el.classList.toggle('wait', a.wait > 0 && !a.on);
+      const t = a.wait > 0 && !a.on ? String(Math.ceil(a.left)) : '', s = el.querySelector('small'); if (s.textContent !== t) s.textContent = t;
     }
-    $('abilities').hidden = !have.size;
+    $('abilities').hidden = !have.size; $('abilities').style.setProperty('--n', String(have.size));
+  }
+
+  // the title screen: she sails on by herself, weaving a little, and nothing else happens; far out, she starts over
+  function titleStart() { player.pos.set(...TITLE.from); player.heading = TITLE.sun + TITLE.bow; }
+  function titleTick(dt) {
+    player.update(dt, { turn: Math.sin(time * 0.07) * 0.06, climb: 0, sail: 0 }); player.sail = 0.85;
+    if (Math.abs(player.pos.x) > 10500 || Math.abs(player.pos.z) > 7000) titleStart();
+    player.ship.root.updateMatrixWorld(true);
+    titleCamera(); look(dt);
+    art.M.canvas.userData.time.value = time;
+    player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
   }
 
   let last = performance.now(), time = 0, held = null;
@@ -455,6 +551,7 @@ async function main() {
     if (paused) { photo.frame(); return; }
     time += dt;
     const inp = held ?? input.read();
+    if (atTitle()) { titleTick(dt); return; }
     for (const k of inp.pressed) {
       if (k >= '1' && k <= '6') { const id = SHIPS[+k - 1].id; if (W.mode !== 'campaign' || (W.state === 'port' && cap.ships.includes(id))) { P.chooseShip(cap, id); fly(id); garage.render(); } }
       else if (k === 't') board.cycle();
@@ -468,6 +565,7 @@ async function main() {
       else if (k === 'v') abilities.use('control');
       else if (k === 'b') abilities.use('ward');
       else if (k === 'g') { if (W.state === 'port' && W.mode !== 'campaign') { garage.close(); frameView(); W.state = 'calm'; W.timer = Math.max(W.timer, 4); emit('mode', { mode: 'flight' }); } else openFreeGarage(); }
+      else if (k === 'Enter' && document.activeElement?.matches('button:focus-visible')) continue; // Enter presses the button the keyboard is on
       else if (k === 'Enter' && W.state === 'after') director.flyOn();
       else if (k === 'p' && W.state === 'after') director.putIn();
       else if (k === 'Enter' && W.state === 'port' && W.mode === 'campaign') director.setSail();
@@ -477,7 +575,7 @@ async function main() {
       player.ship.root.position.copy(player.pos); player.ship.root.rotation.set(0, player.heading, 0);
       player.ship.update(dt, { calm: true, turn: 0, climb: 0 });
       player.ship.root.updateMatrixWorld(true);
-      cam.yaw += dt * 0.08; cam.zoom = 0.85;
+      cam.yaw += dt * 0.08; cam.zoom = portZoom();
       placeCamera(dt, { ...inp, look: { x: inp.look.x, y: inp.look.y }, lastLook: performance.now() / 1000 });
       look(dt);
       player.ship.glow.material.uniforms.uScale.value = camera.userData.pixelScale;
@@ -538,7 +636,7 @@ async function main() {
     ready: true, get player() { return player; }, get gunnery() { return gunnery; }, cam, fly, input, raiders, bolts, renderer, camera, scene, waves: W,
     get captain() { return cap; }, director, garage, abilities, ward, begin, P,
     get hits() { return hits; }, get downed() { return downed; }, get locked() { return locked; },
-    sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
+    TITLE, sound, board, photo, guide, settingsPanel, explore, land, light, clouds, lens, stage, heightAt, settings, setSettings, on, emit, get aimPoint() { return aimPoint; },
     get paused() { return paused; }, pause: setPaused, get power() { return powerMode; }, setPower, mode,
     // run the game's clock without drawing, holding these controls (for tests on slow software rendering;
     // tools/sim-voyage.mjs uses longer ticks to sail faster)

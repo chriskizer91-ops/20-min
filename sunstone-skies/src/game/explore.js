@@ -120,9 +120,9 @@ export function makeExplore(env) {
     b.classList.toggle('edge', behind || k > 1); b.querySelector('b').textContent = course ? String(course.next + 1) : 'Waypoint';
   }
   // the course and the waypoint on the map
-  function drawMap(ctx, W, H, big) {
+  function drawMap(ctx, W, H, big, s = Math.max(4, W / 70)) {
     if (!env.exploring()) return;
-    const at = (p) => [(p.x / MAP.w + 0.5) * W, (p.z / MAP.h + 0.5) * H], s = Math.max(4, W / 70);
+    const at = (p) => [(p.x / MAP.w + 0.5) * W, (p.z / MAP.h + 0.5) * H];
     if (course) {
       ctx.beginPath(); course.points.forEach((p, i) => { const [x, y] = at(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
       ctx.strokeStyle = 'rgba(232, 200, 122, 0.8)'; ctx.lineWidth = Math.max(1, s / 4); ctx.stroke();
