@@ -86,7 +86,7 @@ async function main() {
 
   // each chart has its own sky, and the day moves on in it from a voyage's first wave to its last
   function skyFor(seconds) {
-    if (W.mode !== 'campaign') { if (light.name !== 'golden') light.go('golden', seconds); return; }
+    if (W.mode !== 'campaign') { if (light.name !== 'golden') light.go('golden', seconds, 0.25); else light.day(0.25, seconds); return; }
     const at = P.on(cap), k = Math.min(1, (at.wave - 1) / Math.max(1, P.wavesIn(at.voyage) - 1)), want = LOOK_FOR[cap.chart];
     if (light.name !== want) light.go(want, seconds, k); else light.day(k, seconds);
   }
