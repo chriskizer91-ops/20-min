@@ -69,6 +69,9 @@ export function makeFlyer(ship, stats, start, pace = 1, mods = {}) {
     down: null, // how it's going down, once it is: 'hull' or 'crystals', and for how long
     aimY: 0, // how far below its deck to aim at it (the middle of its hull)
   };
+  // never put down inside a hill or a castle
+  const clearOf = () => { py = 1e9; s.pos.y = Math.min(THINNING, Math.max(s.pos.y, ground(s.pos.x, s.pos.z) + LOWEST + 40)); };
+  clearOf();
   s.aimAt = () => s.pos.clone().setY(s.pos.y + s.aimY);
   // new parts, skills or tuning: the handling and full health change, and the ship keeps the same share of each
   s.setMods = (m = {}) => {
@@ -146,7 +149,7 @@ export function makeFlyer(ship, stats, start, pace = 1, mods = {}) {
   }
   // back to new, for a fresh start
   s.reset = (pos, heading) => {
-    Object.assign(s.health, full); s.down = null; s.pos.copy(pos); s.heading = heading; s.vy = 0; s.turn = 0; s.climb = 0;
+    Object.assign(s.health, full); s.down = null; s.pos.copy(pos); clearOf(); s.heading = heading; s.vy = 0; s.turn = 0; s.climb = 0;
     s.speed = H.vmax * 0.45 * pace; s.sail = 0.5; ship.root.rotation.set(0, heading, 0);
   };
   s.setMods(mods);

@@ -7,7 +7,7 @@
 //                     settings, sound, aiming at a part, crystal power, the photo camera (and saving its pictures on
 //                     claude.ai), the flight guide, exploring and trees when flying low
 // Run: node tools/build.mjs && node tools/check.mjs [folder]
-import { browser as chromium } from './browser.mjs';
+import { browser as chromium, drawOnlyWhenAsked, freshPicture } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -26,13 +26,14 @@ async function open(file, name, ready) {
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`${file} ${name} console: ${m.text()}`); });
   await page.goto(`file://${root}dist/${file}.html`);
   await page.waitForFunction(ready, null, { timeout: 180000 });
+  if (file === 'game') await drawOnlyWhenAsked(page);
   return page;
 }
-const shot = (page, path) => page.screenshot({ path: `${out}/${path}.png`, timeout: 120000 });
+const shot = async (page, path) => { await freshPicture(page); await page.screenshot({ path: `${out}/${path}.png`, timeout: 120000 }); };
 const wait = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 60000, polling: 100 }).catch(() => problems.push(`${what}: didn't happen`));
 
-// ---------- the hangar ----------
-for (const name of ['laptop']) {
+// ---------- the hangar ----------   (PART=hangar or PART=game runs only that one)
+for (const name of process.env.PART === 'game' ? [] : ['laptop']) {
   const page = await open('hangar', name, () => window.__hangar?.ready || !document.getElementById('error').hidden);
   if (name === 'laptop') {
     const table = await page.evaluate((ships) => ships.map((id) => [id, ...['full', 'middle', 'far'].map((l) => window.__hangar.stats(id, l))]), ships);
@@ -53,6 +54,7 @@ for (const name of ['laptop']) {
 }
 
 // ---------- the game ----------
+if (process.env.PART === 'hangar') { await browser.close(); console.log(problems.length ? 'PROBLEMS:\n' + problems.join('\n') : 'all good'); process.exit(problems.length ? 1 : 0); }
 const gameReady = () => window.__game?.ready || !document.getElementById('error').hidden;
 // the game opens on its start screen; most checks fly in free flight, where every ship is there to fly
 // set up a fight near the Captain, run it for a while with the Captain firing at the nearest raider, then hold it

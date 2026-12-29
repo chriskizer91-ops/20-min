@@ -6,13 +6,14 @@ const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+export const quads = []; // every one of them, so that their shaders can be made ready together (main.js)
 export function quad(fragmentShader, uniforms = {}, options = {}) {
   const material = new THREE.ShaderMaterial({
     uniforms, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
     vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', ...options,
   });
   const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false;
-  const scene = new THREE.Scene(); scene.add(mesh);
+  const scene = new THREE.Scene(); scene.add(mesh); quads.push({ scene, cam });
   return {
     material, mesh, u: material.uniforms,
     draw(renderer, target = null, clear = false) {

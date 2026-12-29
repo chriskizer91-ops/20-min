@@ -263,7 +263,7 @@ const LIGHT_F = /* glsl */`
 const AMBIENT_F = /* glsl */`
   vec3 iblIrradiance = vec3(0.0);
   { vec3 wn = inverseTransformDirection(geometryNormal, viewMatrix);
-    irradiance *= 4.4 * sAo;
+    irradiance *= 3.8 * sAo;
     #ifdef CLOTH
       irradiance = irradiance * 0.65 + (hemisphereLights[0].skyColor + hemisphereLights[0].groundColor) * 0.28; // the sky's light comes through it as well
     #endif

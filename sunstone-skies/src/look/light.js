@@ -61,7 +61,7 @@ export const LOOKS = {
     ray: 1.1, mie: 1.2, ozone: 2, haloG: 0.72, dust: [0.62, 0.8, 1.35], bright: 0.85, tint: [0.64, 0.80, 1.2], rich: 1.15,
     low: [0, 0, 0], lowTall: 0.2, mid: [0, 0, 0], midAt: 0.3, midWide: 0.2, high: [0.001, 0.0015, 0.004], anti: [0, 0, 0],
     halo: [0.10, 0.13, 0.19], disc: 1.5, cirrus: 0.4, airDist: 12000, mist: 0.75,
-    night: 1, storm: 0.3, cloudiness: 0.5, exposure: 1.6, shade: [0.94, 0.98, 1.2], contrast: 1.05, sat: 1 },
+    night: 1, storm: 0.3, cloudiness: 0.5, exposure: 2.05, shade: [0.94, 0.98, 1.2], contrast: 1.05, sat: 1 },
 };
 export const LOOK_FOR = { fair: 'golden', rough: 'ember', black: 'moon' }; // each chart's look
 // How the day moves on within a look: what's different at some k (0 the first wave, 1 the last). What isn't named stays.
@@ -148,7 +148,8 @@ export function makeLight(scene) {
     U.uAmbUp.value.copy(ambUp).addScaledVector(F, k * 0.35); U.uAmbDn.value.copy(ambDn).addScaledVector(F, k * 0.06);
     const c = U.uSunCol.value, m = Math.max(c.x, c.y, c.z, 1e-6), a = U.uAmbUp.value, b = U.uAmbDn.value;
     sun.color.setRGB(c.x / m, c.y / m, c.z / m, THREE.LinearSRGBColorSpace); hemi.color.setRGB(a.x, a.y, a.z, THREE.LinearSRGBColorSpace); hemi.groundColor.setRGB(b.x, b.y, b.z, THREE.LinearSRGBColorSpace);
-    sun.intensity = m * api.clear; hemi.intensity = 1;
+    // three.js spreads a lamp's light by pi, our own shaders don't: without this the ships stand in a third of the land's sun
+    sun.intensity = m * api.clear * 2.2; hemi.intensity = 1;
   }
   const api = {
     sun, hemi, get now() { return now; }, get name() { return name; }, get hour() { return hour; },

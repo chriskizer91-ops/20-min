@@ -14,8 +14,13 @@ What's in it so far:
   danger, and the port rates your ship's strength on the same scale, so you can see whether she's ready. Black Sky
   needs a strong ship.
 - **Voyages**: runs of waves of raiders, longer and harder voyage by voyage, each ending with a named raider captain.
-- **The map**: Aethermoor seen straight down, like a view from the air, sharper than before (4 m to a pixel), with a
-  fine grain over the ground and trees standing up out of the woods when you fly low.
+- **Aethermoor in 3D**: the land is Chris's own 3D Aethermoor (the Tidemark world, from his Thariea system maps) at
+  half its size, 23 x 15 km: the same mountains, mesas, fens and coasts, with its towns, castles and altars, and
+  standing forests round a low ship. Ships keep about 330 ft (100 m) above the ground and lift over mountains by
+  themselves; the wheel is always yours.
+- **Three skies**: a golden afternoon for Fair Winds, a stormy sunset for Rough Air, a moonlit night for Black Sky. The
+  day moves on from a voyage's first wave to its last. Real clouds you can fly through. (How the picture is made:
+  `docs/look.md`.)
 - **Sound and music**, all made in code: the wind and her timbers, rolling broadsides, hits that sound like what they
   hit, raiders going down, the abilities, and a quiet score that quickens in a fight.
 - **Choosing what to shoot at**: a raider's hull, sails or crystals, each doing something different, with a firing
@@ -26,8 +31,8 @@ What's in it so far:
 - **Free flight**, with everything unlocked, and **Explore**: no raiders, flight courses against the clock, and
   waypoints on the map.
 
-The map, the sound, the settings, aiming at a part, the firing board, the photo camera, the guide, crystal power in
-flight, Explore and the low-flying trees all come from the version of the game made with ChatGPT that Chris sent
+The sound, the settings, aiming at a part, the firing board, the photo camera, the guide, crystal power in
+flight, and Explore come from the version of the game made with ChatGPT that Chris sent
 (`reference/gpt-version/`), rewritten into this game.
 
 It's built for a laptop with a keyboard and mouse. It's still the pieces, not the finished game.
@@ -278,7 +283,8 @@ node tools/sim-voyage.mjs      # a simulated Captain sailing the charts (see doc
 node tools/counts.mjs          # where each ship's triangles go
 node tools/yard-shots.mjs      # pictures from the shipyard, into shots/
 node tools/game-shots.mjs      # pictures of a fight, into shots/
-node tools/map-shots.mjs       # pictures of the ground from the air, into shots/
+node tools/look-shots.cjs dist/game.html shots/x all 960x540 ember   # pictures of fixed scenes, in any of the three skies
+node tools/check-land.cjs      # can anyone fly into the land?
 ```
 
 After a change, build and publish `dist/game.artifact.html` and `dist/shipyard.artifact.html` to the two links above,
@@ -290,8 +296,8 @@ in `src/game/sound.js`; the settings in `src/game/settings.js` and `settings-pan
 `src/game/board.js`; the photo camera in `photo.js`; the guide in `guide.js`; Explore in `explore.js`; the trees in
 `ground.js`. What you read in flight is drawn in `hud.js`, and the icons, the little ships and the charts' skies in
 `icons.js`; the fonts and their licences are in `assets/fonts/`. What happens in a fight is announced in `events.js` for whichever of them wants to know.
-The map's tiles, and the ideas and much of the code for the sound, the settings, aiming at a part, the firing board,
-the photo camera, the guide, crystal power in flight, Explore and the trees, came from the version made with ChatGPT
+The ideas and much of the code for the sound, the settings, aiming at a part, the firing board,
+the photo camera, the guide, crystal power in flight and Explore, came from the version made with ChatGPT
 that Chris sent (`reference/gpt-version/README.md`).
 Everything else came from `chriskizer91-ops/airship-game-in-aethermoor-`, which was the starting point (the Galleon and
 the Man-o'-war began as that game's models of them). Nothing more is taken from it: the rules for working here are in

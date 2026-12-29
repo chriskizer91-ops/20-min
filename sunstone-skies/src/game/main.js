@@ -19,7 +19,8 @@ import { makeClouds } from '../look/clouds.js';
 import { makeLand } from '../look/land.js';
 import { makePlaces } from '../look/places.js';
 import { makeLens } from '../look/lens.js';
-import { makeStage } from '../look/stage.js';
+import { makeStage, FX } from '../look/stage.js';
+import { quads } from '../look/quad.js';
 import { makeInput } from './input.js';
 import { makeFlyer, setTall } from './flight.js';
 import { makeBolts, makeGunnery, batteryFor, BATTERY_NAMES, intercept } from './guns.js';
@@ -74,13 +75,15 @@ async function main() {
   scene.add(makeSky(), land.group, places.group); setTall(places.sites);
   for (const part of [clouds, land, places]) stage.onQuality((q) => part.setQuality?.(q)); // high, medium or low (the settings)
   stage.picture(settings.picture); on('settings', (s) => stage.picture(s.picture)); on('pause', (p) => stage.pace.rest(p.paused));
-  let relit = -1e9;
+  let relit = -1e9, unseen = false;
   // the light, the clouds and the land for this moment
   function look(dt) {
     U.uTime.value = time;
-    light.clear += (clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
+    light.clear += (0.3 + 0.7 * clouds.shadowAt(player.pos) - light.clear) * (1 - Math.exp(-dt * 3));
     light.update(dt, player.pos);
-    clouds.update(dt, camera, player.pos); land.update(camera, dt); places.update(camera, dt);
+    clouds.update(dt, camera, player.pos);
+    if (unseen) return; // the tests' clock running on between two pictures: nothing to draw waves and tree shade for
+    land.update(camera, dt); places.update(camera, dt);
     if ((paused || time - relit > 0.5) && light.turned()) { relit = time; reflections.update(); }
   }
 
@@ -633,13 +636,30 @@ async function main() {
     hud(dt, battery);
     board.update(); guide.update(dt); explore.update(dt);
   }
+  async function prepare() {
+    const half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), was = renderer.getRenderTarget();
+    renderer.setRenderTarget(half);
+    // both layers: the solid things, and what glows and smokes; those that are hidden for now as well
+    const hidden = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const jobs = [0, FX].map((l) => { camera.layers.set(l); return renderer.compileAsync(scene, camera); });
+    camera.layers.set(0); for (const o of hidden) o.visible = false;
+    jobs.push(...quads.map((q) => renderer.compileAsync(q.scene, q.cam)));
+    renderer.setRenderTarget(was);
+    await Promise.race([Promise.allSettled(jobs), new Promise((done) => setTimeout(done, 30000))]);
+    half.dispose();
+    // and one real picture with a raider beside her, for what only shows itself when it's drawn
+    const foe = raiders.spawn('skiff', player.pos.clone().add(new THREE.Vector3(40, 0, 40)), 0);
+    foe.f.ship.root.updateMatrixWorld(true); titleCamera(); look(0); reflections.update(); stage.render(); raiders.clear();
+  }
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // (a first picture can be stamped before the clock was set: never backwards)
     tick(dt);
     stage.render();
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  // every shader is made ready behind the loading line, many at once, so the first minutes of flying don't stutter
+  await prepare();
+  last = performance.now(); requestAnimationFrame(frame);
   document.body.classList.add('ready');
 
   // for tools/check.mjs
@@ -653,8 +673,8 @@ async function main() {
     // tools/sim-voyage.mjs uses longer ticks to sail faster)
     step(seconds, controls = {}, dt = 1 / 60) {
       held = { turn: 0, climb: 0, sail: 0, fire: false, look: { x: 0, y: 0 }, zoom: 0, pressed: new Set(), lastLook: performance.now() / 1000, locked: false, ...controls };
-      for (let t = 0; t < seconds - 1e-6; t += dt) tick(dt);
-      held = null;
+      for (let t = 0; t < seconds - 1e-6; t += dt) { unseen = t + dt < seconds - 1e-6; tick(dt); }
+      held = null; unseen = false;
     },
   };
 }

@@ -22,6 +22,12 @@ detail, more things to do and more decisions, because it only has to run on a la
 - After a change, build and republish `dist/game.artifact.html` and `dist/shipyard.artifact.html` to the two links in the
   README (pass the url), so Chris's links keep working.
 
+- How it looks is our own renderer in `src/look/`: read `docs/look.md` before touching it. The land is Chris's 3D Aethermoor
+  from `Thariea-system-maps` (`lands/aethermoor`), baked finer by `tools/land/bake.py`.
+- Chris (December 29): the game comes first, over several rounds; no films until he says so. Ships fly no lower than a few
+  hundred feet and lift over mountains by themselves. Trees, yes; detail you'd only see from the ground, no.
+- `dist/` is built and committed together with a finished round, not with every small change.
+
 ## Checking a change
 
 ```
@@ -32,5 +38,7 @@ node tools/check.mjs           # the game: must end with "all good"
 node tools/check-shipyard.mjs  # the shipyard: must end with "all good"
 node tools/sim-voyage.mjs campaign 600 30        # the balance, as a simulated Captain plays it (docs/balance.md)
 node tools/sim-voyage.mjs rate 16                # the strength rating's numbers
-node tools/map-shots.mjs                         # pictures of the ground from the air, into shots/
+node tools/look-shots.cjs dist/game.html shots/x chase,low 960x540 ember  # pictures of fixed scenes
+node tools/check-land.cjs                        # nobody can fly into the land
+PART=game node tools/check.mjs ; PART=hangar node tools/check.mjs   # the check in two halves, side by side
 ```
