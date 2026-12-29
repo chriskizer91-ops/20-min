@@ -18,13 +18,13 @@ const PLOTS = { // which houses stand where: near the square, about the middle, 
 
 export function layTown(T) {
   // if the spot is mostly water or cliff, move to the best ground close by
-  if (T.style !== 'bog') {
+  if (T.style !== 'bog' || T.plots) {
     const good = (x, z) => { let n = 0; for (let i = 0; i < 40; i++) { const a = i * 2.39996, q = T.r * 0.8 * Math.sqrt((i + 0.5) / 40), u = x + Math.sin(a) * q, w = z + Math.cos(a) * q; if (!wet(u, w) && slope(u, w) < (T.steep ?? 0.62) * 0.8) n++; } return n / 40; };
     let best = Math.min(good(T.x, T.z), 0.62), at = null; if (best < 0.62) for (let i = 1; i < 500; i++) { const a = i * 2.39996, q = 46 * Math.sqrt(i), x = T.x + Math.sin(a) * q, z = T.z + Math.cos(a) * q, g = Math.min(good(x, z), 0.75) - q / 4200; if (g > best) { best = g; at = [x, z]; } }
     if (at) T = { ...T, x: Math.round(at[0]), z: Math.round(at[1]) };
   }
-  const S = STYLES[T.style], r = dice(Math.abs(Math.round(T.x * 7 + T.z * 13)) + 5), bog = T.style === 'bog', plots = PLOTS[T.plots ?? (T.style === 'sand' ? 'sand' : bog ? 'bog' : 'town')], R = T.r, houses = {}, lamps = [], trees = [], yards = [], streets = [], cell = new Map();
-  const dry = (x, z) => bog ? kindAt(x, z) > 0 && heightAt(x, z) < 9 : !wet(x, z), okay = (x, z) => dry(x, z) && slope(x, z) < (T.steep ?? 0.62) && !(T.keep && Math.hypot(x - T.keep[0], z - T.keep[1]) < T.keep[2]);
+  const S = STYLES[T.style], r = dice(Math.abs(Math.round(T.x * 7 + T.z * 13)) + 5), bog = T.style === 'bog' && !T.plots, plots = PLOTS[T.plots ?? (T.style === 'sand' ? 'sand' : bog ? 'bog' : 'town')], R = T.r, houses = {}, lamps = [], trees = [], yards = [], streets = [], cell = new Map();
+  const dry = (x, z) => bog ? kindAt(x, z) > 0 && heightAt(x, z) < 9 : !wet(x, z), okay = (x, z) => dry(x, z) && slope(x, z) < (T.steep ?? 0.62) && !T.avoid?.some((a) => Math.hypot(x - a[0], z - a[1]) < a[2]) && !(T.keep && Math.hypot(x - T.keep[0], z - T.keep[1]) < T.keep[2]);
   const key = (x, z) => Math.floor(x / 12) * 4096 + Math.floor(z / 12), near = (x, z, rad, road) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of cell.get(key(x + i * 12, z + j * 12)) ?? []) if ((road === undefined || p[3] === road) && Math.hypot(p[0] - x, p[1] - z) < rad + p[2]) return true; return false; };
   const take = (x, z, rad, road = 0) => { const k = key(x, z); if (!cell.has(k)) cell.set(k, []); cell.get(k).push([x, z, rad, road]); };
   const cx = T.x, cz = T.z, square = T.square ?? (T.plots === 'camp' ? 10 : 24);
@@ -68,7 +68,7 @@ export function layTown(T) {
   paths.forEach((p, i) => { for (let s = 3 + r() * 5; s < p.length; s += 10 + r() * 4) { const [x, z, d] = p[Math.floor(s)], e = streets[i].w * (r() < 0.5 ? 1 : -1); lamps.push([x + Math.cos(d) * e, heightAt(x, z) + (bog ? 6.5 : 4.2), z - Math.sin(d) * e, 1]); } });
   // the town's great pieces, in one shape, measured from the middle of the square
   const b = mason(), y0 = Math.max(bog ? 1 : 0, heightAt(cx, cz)), glows = [], extra = { boats: [] }; let top = 30;
-  if (T.hall) { const k = T.hall, [hx, hz] = T.hallAt ?? [cx, cz]; b.push(hx - cx, heightAt(hx, hz) - y0, hz - cz, T.hallYaw ?? a0).push(0, 0, 0); hall(b, S, k, { sand: T.style === 'sand' }); b.pop().pop(); top = 66 * k; glows.push([hx - cx, heightAt(hx, hz) - y0 + (T.style === 'sand' ? 14 : 25) * k, hz - cz, 0xffa850, 30, 0.6]); yards.push([hx, hz, 24 * k, 0, 30, 30]); }
+  if (T.hall) { const k = T.hall, [hx, hz] = T.hallAt ?? [cx, cz]; b.push(hx - cx, heightAt(hx, hz) - y0, hz - cz, T.hallYaw ?? a0).push(0, 0, 0); hall(b, S, k, { sand: T.style === 'sand' }); b.pop().pop(); top = 66 * k; const hy = T.hallYaw ?? a0, out = T.style === 'sand' ? 0 : 16 * k; glows.push([hx - cx + Math.sin(hy) * out, heightAt(hx, hz) - y0 + (T.style === 'sand' ? 22 : 25) * k, hz - cz + Math.cos(hy) * out, 0xffa850, 24, 0.5]); yards.push([hx, hz, 24 * k, 0, 30, 30]); }
   if (T.well !== false && T.plots !== 'camp') { b.push(square * 0.55, heightAt(cx + square * 0.55, cz) - y0, 0); b.dye(S.foot).lathe([[2.6, -4], [2.4, 1.1], [1.8, 1.1], [1.7, -0.5]], 10); b.pop(); }
   if (T.walls) {
     const n = T.walls, pts = []; for (let i = 0; i < n; i++) { const a = i / n * TAU + a0; let q = R + 16; while (q > R * 0.5 && (wet(cx + Math.sin(a) * q, cz + Math.cos(a) * q) || slope(cx + Math.sin(a) * q, cz + Math.cos(a) * q) > 0.95)) q -= 8; const x = Math.sin(a) * q, z = Math.cos(a) * q; pts.push([x, heightAt(cx + x, cz + z) - y0, z]); }

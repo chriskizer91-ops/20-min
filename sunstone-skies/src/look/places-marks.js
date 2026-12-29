@@ -97,13 +97,13 @@ export function hall(b, S, s = 1, { sand = false } = {}) {
 const ALTARS = {
   home: [0x4d4760, 0xa79fc0, 0xc48bf0], mirrormere: [0x355a58, 0x8fbfb2, 0x7fe0e6], bogmire: [0x453429, 0x8f7c66, 0x7ff0a0], heartwood: [0x454a38, 0x959a7c, 0x9be86a], northwood: [0x30363c, 0x767a86, 0xffa63c], harvest: [0x8f877e, 0xe4dac4, 0xffc84a],
   stormwall: [0x50546a, 0x9c9da9, 0x5cb8ff], frostcrown: [0x6a80a4, 0xd4e4f2, 0x74c4ff], mesas: [0x7a3420, 0xc87a4c, 0x38e6cc], glass: [0x7c6440, 0xe0c48a, 0xffb43c], hearth: [0x5c5868, 0xbab7ae, 0xffc46a] };
-export function altar(name, { model = true, yaw = 0, foot = 26, lift = 0 } = {}) {
+export function altar(name, { model = true, yaw = 0, foot = 60, lift = 0 } = {}) {
   const [dark, light, glow] = ALTARS[name], b = mason(), M = MODELS['altar-' + name], d = dice(name.length * 77 + name.charCodeAt(0));
   b.push(0, lift, 0, yaw);
   b.dye(dark).lathe([[62, -foot - lift], [54, 0], [54, 2.4]], 24); b.dye(light).lathe([[54, 2.4], [45, 2.5], [45, 5, 0.8], [36, 5.1], [36, 7.8, 0.8], [28, 7.9], [28, 10.4, 0.8], [0, 10.5]], 24);
   for (const r of [50, 32]) { b.dye(GOLD, K.metal).push(0, r === 50 ? 2.6 : 8, 0).ring(r, 0.45, 48, 3).pop(); }
   // stairs, four ways
-  b.dye(dark); for (let i = 0; i < 4; i++) { b.push(0, 0, 0, i * Math.PI / 2); for (let j = 0; j < 8; j++) b.box(0, -8, 58 - j * 4.3, 12, 9.6 + j * 1.3, 4.4); b.dye(light); for (const q of [-1, 1]) { b.box(q * 7.4, -8, 47, 2, 14, 26); b.dye(0xffc070, K.lamp, 0, 80).ball(q * 7.4, 8.4, 59, 1.1, 6); b.dye(light); } b.dye(dark).pop(); }
+  b.dye(dark); for (let i = 0; i < 4; i++) { b.push(0, 0, 0, i * Math.PI / 2); for (let j = 0; j < 8; j++) b.box(0, -60, 58 - j * 4.3, 12, 61.6 + j * 1.3, 4.4); b.dye(light); for (const q of [-1, 1]) { b.box(q * 7.4, -60, 47, 2, 66, 26); b.dye(0xffc070, K.lamp, 0, 80).ball(q * 7.4, 8.4, 59, 1.1, 6); b.dye(light); } b.dye(dark).pop(); }
   if (M && model) b.push(0, 10.4, 0, 0).model(M, 3.6).pop();
   // the ring of standing stones: tapering, leaning in, with a lit vein and a cap of gold
   const n = 9; for (let i = 0; i < n; i++) {
@@ -146,13 +146,13 @@ export function model(name, s, { y = 0, extra = null, glows = [], top } = {}) { 
 
 // a lone watchtower with a small yard
 export function watch(S, h = 46, { twin = false } = {}) {
-  const b = mason(); b.dye(S.foot).lathe([[21, -26], [17, 1.6]], 12); b.dye(S.stone).lathe([[17, 1.6, 0.8], [17.4, 2], [17.4, 5.4], [16, 5.4], [16, 2]], 12).crown(16.7, 5.4, 26, { w: 1.9, h: 1.5, t: 1 }); b.dye(0x8f866e, K.earth).disc(16, 2, 12);
+  const b = mason(); b.dye(S.foot).lathe([[24, -40], [17, 1.6]], 12); b.dye(S.stone).lathe([[17, 1.6, 0.8], [17.4, 2], [17.4, 5.4], [16, 5.4], [16, 2]], 12).crown(16.7, 5.4, 26, { w: 1.9, h: 1.5, t: 1 }); b.dye(0x8f866e, K.earth).disc(16, 2, 12);
   tower(b, S, 0, -2, 7, h, 19, { y: 1, flag: 0xb8322a }); tower(b, S, 6.5, 5, 3.6, h * 0.62, 11, { y: 1 }); if (twin) tower(b, S, -8, 6, 4.2, h * 0.5, 0, { y: 1 }); b.push(-8, 2, -5, 0.6); b.dye(S.walls[0], K.house).room(9, 6.4, 0, 4.4); b.dye(S.roofs[0], S.kind).push(0, 0, 0, Math.PI / 2).gable(6.4, 9, 4.4, 4, { wall: [S.walls[0], K.house] }).pop().pop();
   return { b, top: h + 26, glows: [[0, h + 4, -2, 0xffa850, 12, 0.7]] };
 }
 // the dead Moonwell: a round court of pale pillars and one tall dark mirror of ice
 export function moonwell() {
-  const b = mason(), S = STYLES.frost; b.dye(S.foot).lathe([[46, -34], [38, 2], [38, 4]], 20); b.dye(0xc4d0dc).lathe([[38, 4], [30, 4.1], [30, 6.2, 0.8], [12, 6.3], [12, 4.6, 0.6]], 24); b.dye(0x16304e, K.water).disc(12, 4.8, 20);
+  const b = mason(), S = STYLES.frost; b.dye(S.foot).lathe([[52, -60], [38, 2], [38, 4]], 20); b.dye(0xc4d0dc).lathe([[38, 4], [30, 4.1], [30, 6.2, 0.8], [12, 6.3], [12, 4.6, 0.6]], 24); b.dye(0x16304e, K.water).disc(12, 4.8, 20);
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, h = hash(i, 8) < 0.25 ? 9 + hash(i) * 6 : 24; b.push(Math.sin(a) * 34, 4, Math.cos(a) * 34, a); b.dye(0xccd6e0).lathe([[2.8, 0], [2.8, 1.4], [1.9, 2], [1.6, h - 2], [2.6, h]], 8); if (h === 24) b.box(0, 24, 0, 19, 2.6, 4.4); b.pop(); }
   b.dye(0xccd6e0).push(0, 0, -16); for (const q of [-1, 1]) b.beam([q * 9, 4, 0], [q * 8, 34, 0], 2.6, 1.7, 6); b.pop(); b.push(0, 34, -16, 0, 1, 1, 1, Math.PI / 2).ring(8.4, 1.5, 20, 6, { from: -0.25, to: 0.25 }).pop(); b.dye(0x8fc4ff, K.crystal, 0, 40).crystal(0, 10, -16, 26, 3.6, { sides: 4 });
   return { b, top: 46, glows: [[0, 22, -16, 0x8fc4ff, 26, 0.7]] };

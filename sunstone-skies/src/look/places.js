@@ -3,12 +3,12 @@
 // they're built is ours. Everything stands on the ground as land.js has it (heightAt), with feet that reach into the slope.
 //   makePlaces(renderer) -> { group, update(camera, dt), sites, quality }
 //   sites: [{ name, kind, x, z, r, top }]   kind: castle, town, village, camp, altar, tower, lighthouse, wonder, ruin
-//                                           r: how far it spreads; top: how high it reaches, in metres above the sea
+//                                           r: how far it spreads; top: how high it reaches, in metres above the sea; towns also say how many houses
 // Its files: places-mason.js builds shapes, places-houses.js the houses, places-marks.js the great things, places-towns.js
 // lays out towns, places-woods.js the trees, places-paint.js colours it all, places-shade.js the shadows, places-lights.js
 // the lamps, beams and smoke.
 import * as THREE from 'three';
-import { heightAt } from './land.js';
+import { heightAt, kindAt } from './land.js';
 import { placePaint, groundPaint } from './places-paint.js';
 import { makeShade } from './places-shade.js';
 import { HOUSES, plainHouse } from './places-houses.js';
@@ -41,18 +41,19 @@ const A = (name, kind, x, z, r, make, o = {}) => ({ name, kind, x, z, r, make, .
 const float = (key, s, up, glow) => () => { const m = model(key, s, { y: up }); m.glows = [[0, m.top * 0.82, 0, glow, 30, 0.4]]; return m; };
 const MARKS = [
   A('Hearthstone Keep', 'castle', 180, -1480, 145, hearthstone, { lamps: 1 }),
-  A("The Stargazers' Altar", 'altar', -9199, 5940, 66, () => altar('home')), A('The Altar of Mirrormere', 'altar', -4530, 4718, 66, () => altar('mirrormere', { lift: 6 })), A('The Altar in the Fen', 'altar', -2520, 4245, 66, () => altar('bogmire', { lift: 5, model: false })),
+  A("The Stargazers' Altar", 'altar', -9199, 5940, 66, () => altar('home')), A('The Altar of Mirrormere', 'altar', -4530, 4718, 66, () => altar('mirrormere', { lift: 6 }), { held: true }), A('The Altar in the Fen', 'altar', -2520, 4245, 66, () => altar('bogmire', { lift: 5, model: false }), { held: true }),
   A('The Altar of the Oldest Oak', 'altar', -3885, -323, 66, () => altar('heartwood')), A('The Altar in Eldergrove', 'altar', -5258, -4644, 66, () => altar('northwood')), A('The Altar of the Harvest', 'altar', -1871, -6190, 66, () => altar('harvest', { model: false })),
-  A('The Altar of the Stormwall', 'altar', 9921, 440, 66, () => altar('stormwall', { model: false, foot: 40, lift: 8 })), A('The Altar of Frostcrown', 'altar', 5690, -3990, 66, () => altar('frostcrown'), { snow: 0.7 }), A('The Altar of the Red Mesas', 'altar', 8150, -490, 66, () => altar('mesas')), A('The Altar of Glass', 'altar', 5720, 2900, 66, () => altar('glass')),
+  A('The Altar of the Stormwall', 'altar', 9921, 440, 66, () => altar('stormwall', { model: false, lift: 8 }), { held: true }), A('The Altar of Frostcrown', 'altar', 5690, -3990, 66, () => altar('frostcrown'), { snow: 0.7 }), A('The Altar of the Red Mesas', 'altar', 8150, -490, 66, () => altar('mesas')), A('The Altar of Glass', 'altar', 5720, 2900, 66, () => altar('glass')),
   A('The Wrecklight', 'lighthouse', 9998, 1929, 30, () => lighthouse(66), { sea: true, lamps: 0.6 }),
+  A('The Wreck', 'ruin', 10120, 1800, 24, () => model('wreck', 2.2, { y: 6 }), { sea: true }),
   A('Moonstair', 'tower', -9361, 6189, 34, () => ({ ...model('moonstair', 2.3), glows: [[0, 100, 0, 0xffdf9a, 30, 1]] })), A('Windneedle', 'tower', -9547, 6036, 30, () => ({ ...model('windneedle', 2.2), glows: [[0, 158, 0, 0xb48cff, 40, 1]] })),
-  A('The Sky Garden', 'wonder', -9361, 5700, 60, float('skygarden', 2.0, 110, 0xc9a0ff), { afloat: 1, lawn: 290, trees: [[-26, 14, 0.9, 0xe0a0b4], [-32, -6, 0.7, 0xe8b8c0], [24, 22, 0.85, 0xc894d0], [32, -4, 0.8, 0xe0a0b4], [-10, 32, 0.75, 0xe8b8c0], [14, -28, 0.9, 0x62782f], [-20, -24, 0.8, 0xc894d0], [30, 12, 0.6, 0x55702c]] }), A('The Drift', 'wonder', -9250, 6060, 34, float('drift', 2.0, 60, 0xb48cff), { afloat: 1, lawn: 136, trees: [[-7, 4, 0.95, 0x62782f], [6, -8, 0.7, 0xb08a30], [8, 7, 0.6, 0x55702c]], more: [[-60, 40, 34, 1.1], [70, 76, -60, 0.8], [20, 120, -130, 1.25]] }),
-  A('Starfall Observatory', 'wonder', -9080, 5820, 48, () => model('observatory', 2.4)), A("Eldergrove's Elderhollow", 'wonder', -9487, 5707, 40, () => model('elderhollow', 1.6), { crown: [80, [0x5c7a34, 0x6d8a3c, 0x4f6d2c]] }),
+  A('The Sky Garden', 'wonder', -9361, 5700, 60, float('skygarden', 2.0, 110, 0xc9a0ff), { afloat: 1, lawn: 290, fall: [38, 290, 18], trees: [[-26, 14, 0.9, 0xe0a0b4], [-32, -6, 0.7, 0xe8b8c0], [24, 22, 0.85, 0xc894d0], [32, -4, 0.8, 0xe0a0b4], [-10, 32, 0.75, 0xe8b8c0], [14, -28, 0.9, 0x62782f], [-20, -24, 0.8, 0xc894d0], [30, 12, 0.6, 0x55702c]] }), A('The Drift', 'wonder', -9440, 5890, 34, float('drift', 2.0, 110, 0xb48cff), { afloat: 1, lawn: 186, trees: [[-7, 4, 0.95, 0x62782f], [6, -8, 0.7, 0xb08a30], [8, 7, 0.6, 0x55702c]], more: [[-60, 40, 34, 1.1], [70, 76, -60, 0.8], [20, 120, -130, 1.25]] }),
+  A('Starfall Observatory', 'wonder', -9080, 5820, 48, () => model('observatory', 2.4)), A('Elderhollow', 'wonder', -9487, 5707, 40, () => model('elderhollow', 1.6), { crown: [80, [0x5c7a34, 0x6d8a3c, 0x4f6d2c]] }),
   A('The Oldest Oak', 'wonder', -3800, -235, 60, () => model('oak', 1.7), { crown: [118, [0x4f6d2c, 0x5f7a30, 0x48642a]] }), A('The Hollow Giant', 'ruin', -3957, -201, 30, () => model('hollowgiant', 1.6)), A('The Lost Town in the Heartwood', 'ruin', -3700, -480, 80, () => model('ruins', 1.7), { clearing: 0.8 }),
   A('The Tower of the South-West', 'tower', -5830, 3910, 24, () => watch(STYLES.red, 52)), A('The Frost Tower', 'tower', 3050, -6620, 24, () => watch(STYLES.frost, 60), { snow: 0.8 }), A('The Forest Tower', 'tower', -3895, -3155, 24, () => watch(STYLES.north, 50)),
   A('The Twin Towers', 'tower', 8680, 1410, 24, () => watch(STYLES.sand, 58, { twin: true })), A('The Tower of the Mesas', 'tower', 6105, 260, 24, () => watch(STYLES.sand, 40)), A('The Dead Moonwell', 'wonder', 6090, -4455, 50, moonwell, { snow: 0.6 }),
 ];
-const NEAR = 2300, FAR = 8500; // metres: where a town's houses turn into plain ones, and where even those are gone
+const NEAR = 1900, FAR = 8500; // metres: where a town's houses turn into plain ones, and where even those are gone
 
 export async function makePlaces(renderer) {
   const group = new THREE.Group(), sites = [], halos = [], beams = [], smokes = [], extra = [], clears = [], marks = [], towns = []; group.name = 'places';
@@ -63,8 +64,14 @@ export async function makePlaces(renderer) {
   const glowsOf = (list, x, y, z, yaw = 0, always = 0) => { const s = Math.sin(yaw), c = Math.cos(yaw); for (const [a, b, d, color, size, k] of list ?? []) halos.push([x + a * c + d * s, y + b, z - a * s + d * c, color, size, k, always]); };
 
   // ---------- the great things ----------
-  for (const M of MARKS) {
-    const y = M.sea ? 0 : Math.max(0, heightAt(M.x, M.z)), made = M.make(), always = M.kind === 'altar' || M.afloat ? 1 : 0, mesh = still(made.b.make(), paintFor(M.snow ?? 0, M.lamps ?? 0), M.x, y, M.z, 0, M.name);
+  // how uneven the ground is round a spot: the lowest and highest of it
+  const lie = (x, z, r) => { let lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, h = Math.max(0, heightAt(x + Math.sin(a) * r, z + Math.cos(a) * r)); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };
+  const crowded = (x, z, me) => TOWNS.some((T) => T.kind !== 'camp' && Math.hypot(x - T.x, z - T.z) < T.r + 50 + me.r) || MARKS.some((m) => m !== me && !m.afloat && Math.hypot(x - (m.at?.[0] ?? m.x), z - (m.at?.[1] ?? m.z)) < me.r + m.r + 15);
+  for (const mark of MARKS) {
+    // on a steep slope, move to the most level ground close by; then stand high enough that the hill doesn't bury it
+    let { x, z } = mark, best = 1e9; const [r, held] = [mark.r * 0.7, mark.sea || mark.held || mark.afloat || mark.kind === 'castle'];
+    if (!held) for (let i = 0; i < 90; i++) { const a = i * 2.39996, q = 27 * Math.sqrt(i), u = mark.x + Math.sin(a) * q, v = mark.z + Math.cos(a) * q, [lo, hi] = lie(u, v, r), c = hi - lo + q * 0.06 + (kindAt(u, v) < 3 || lo < 1.5 ? 60 : 0) + (crowded(u, v, mark) ? 90 : 0); if (c < best) { best = c; x = u; z = v; } }
+    mark.at = [x, z]; const M = { ...mark, x, z }, [low, high] = lie(x, z, r), y = M.sea ? 0 : held ? Math.max(0, heightAt(x, z)) : Math.max(heightAt(x, z), low + (high - low) * 0.75), made = M.make(), always = M.kind === 'altar' || M.afloat ? 1 : 0, mesh = still(made.b.make(), paintFor(M.snow ?? 0, M.lamps ?? 0), M.x, y, M.z, 0, M.name);
     marks.push({ mesh, r: Math.max(M.r, mesh.geometry.boundingSphere.radius), far: made.top > 60 ? 15000 : 9000, cast: true }); glowsOf(made.glows, M.x, y, M.z, 0, always); sites.push({ name: M.name, kind: M.kind, x: M.x, z: M.z, r: M.r, top: Math.round(y + made.top) });
     for (const [dx, dy, dz, s] of M.more ?? []) { const o = still(mesh.geometry, mesh.material, M.x + dx, y + dy, M.z + dz, dx, M.name); o.scale.setScalar(s); o.updateMatrix(); o.updateMatrixWorld(true); marks.push({ mesh: o, r: 60, far: 9000, cast: true }); }
     if (!M.afloat) clears.push([M.x, M.z, M.r * (M.clearing ?? 1)]);
@@ -72,6 +79,7 @@ export async function makePlaces(renderer) {
     if (M.crown) for (let i = 0; i < 30; i++) { const [H, c] = M.crown, a = i * 2.39996, q = Math.sqrt((i + 0.5) / 30), s = H * (0.34 + 0.12 * ((i * 7) % 5) / 5); extra.push([M.x + Math.sin(a) * q * H * 0.36, M.z + Math.cos(a) * q * H * 0.36, s / 16, i % 3 ? TREE.round : TREE.oak, c[i % c.length], y + H * (0.72 - 0.30 * q * q) - (i % 4) * H * 0.03]); }
     for (const [dx, dz, s, c] of M.trees ?? []) for (const [mx, my, mz, k] of [[0, 0, 0, 1], ...(M.more ?? [])]) extra.push([M.x + mx + dx * k, M.z + mz + dz * k, s * k, TREE.round, c, y + my + M.lawn * k - 0.5]);
     if (made.beam) beams.push({ at: [M.x, y + made.beam[1] - 20, M.z], long: 1500, way: [0, 1, 0], color: made.beam[3], power: 0.55, w0: 9, w1: 60, day: 0.14 });
+    if (M.fall) beams.push({ at: [M.x + M.fall[0], y + M.fall[1], M.z + M.fall[2]], long: M.fall[1] - 12, way: [0, -1, 0], color: 0xcfe4ff, power: 0.10, w0: 3.4, w1: 11, day: 5 });
     if (made.sweep) for (const q of [1, -1]) beams.push({ at: [M.x, y + made.sweep[1], M.z], long: 1900, way: [q, 0.012, 0], spin: 0.42, color: made.sweep[3], power: 0.8, w0: 5, w1: 260, day: 0 });
   }
 
@@ -80,7 +88,7 @@ export async function makePlaces(renderer) {
   // the picture's two halves lie above each other: streets in the upper rows, lamplight in the lower
   const sheet = new THREE.CanvasTexture(canvas); sheet.flipY = false; sheet.colorSpace = THREE.NoColorSpace; sheet.anisotropy = 4;
   TOWNS.forEach((plan, ti) => {
-    const L = layTown(plan), T = L.T, snow = L.S.snow, near = [], all = [], cell = document.createElement('canvas'); cell.width = CELL; cell.height = CELL * 2; paintGround(cell.getContext('2d'), L, 0, 0, CELL);
+    const L = layTown({ ...plan, avoid: MARKS.filter((m) => !m.afloat && m.kind !== 'castle').map((m) => [...m.at, m.r * 0.95]) }), T = L.T, snow = L.S.snow, near = [], all = [], cell = document.createElement('canvas'); cell.width = CELL; cell.height = CELL * 2; paintGround(cell.getContext('2d'), L, 0, 0, CELL);
     const cx = ti % cols, cy = Math.floor(ti / cols); g2.drawImage(cell, 0, 0, CELL, CELL, cx * CELL, cy * CELL, CELL, CELL); g2.drawImage(cell, 0, CELL, CELL, CELL, cx * CELL, (rows + cy) * CELL, CELL, CELL);
     const ball = new THREE.Sphere(new THREE.Vector3(T.x, L.y + 10, T.z), T.r + 60); for (const list of Object.values(L.houses)) for (const h of list) ball.radius = Math.max(ball.radius, Math.hypot(h.x - T.x, h.z - T.z) + 25);
     const crowd = (base, list, name) => {
@@ -95,12 +103,12 @@ export async function makePlaces(renderer) {
     const cloth = still(groundPatch(L), clothMat, T.x, L.y, T.z, 0, T.name + ': ground'); cloth.renderOrder = 0.5;
     if (L.civic) { marks.push({ mesh: still(L.civic.b.make(), paintFor(snow, 1), T.x, L.y, T.z, 0, T.name + ': hall and walls'), r: T.r + 60, far: 12000, cast: true }); glowsOf(L.civic.glows, T.x, L.y, T.z); }
     if (L.extra.quay) { const q = L.extra.quay; marks.push({ mesh: still(q.shape.b.make(), paintFor(snow, 1), q.x, q.y, q.z, q.yaw, T.name + ': harbour'), r: 160, far: 6000, cast: true }); }
-    towns.push({ T, near, far, cloth, r: ball.radius }); for (const [x, y, z, s] of L.lamps) halos.push([x, y, z, 0xffa04a, 4.6 * s, 0.9, 0]); for (const t of L.trees) extra.push(t);
-    for (const [type, dx, dy] of [['townhouse', -2.1, 18.5], ['cottage', 4.3, 11], ['ell', -5.8, 14], ['manor', 5.6, 18]]) for (const h of L.houses[type] ?? []) if (h.seed < 0.2) smokes.push([h.x + Math.cos(h.yaw) * dx * h.s[0], h.y + dy * h.s[1], h.z - Math.sin(h.yaw) * dx * h.s[0], h.seed * 5]);
+    towns.push({ T, near, far, cloth, r: ball.radius }); for (const [x, y, z, s] of L.lamps) halos.push([x, y, z, 0xffa04a, 4.6 * s, 0.9, 0]); for (const t of L.trees) extra.push(T.style === 'sand' ? [t[0], t[1], t[2] * 1.1, TREE.palm, 0x74823a] : t);
+    for (const [type, dx, dy] of [['townhouse', -2.1, 18.5], ['cottage', 4.3, 11], ['ell', -5.8, 14], ['manor', 5.6, 18]]) for (const h of L.houses[type] ?? []) if (h.seed < 0.13) smokes.push([h.x + Math.cos(h.yaw) * dx * h.s[0], h.y + dy * h.s[1], h.z - Math.sin(h.yaw) * dx * h.s[0], h.seed * 5]);
     // nothing wild grows in the streets, or where a house stands
     const spots = L.yards.map(([x, z, r]) => [x, z, r]), lines = L.streets.flatMap((s) => s.line.map(([x, z]) => [x, z, s.w + 3])); clears.push([T.x, T.z, L.square + 8], ...spots, ...lines);
     if (T.kind !== 'camp') clears.push([T.x, T.z, T.r * 0.72]);
-    sites.push({ name: T.name, kind: T.kind, x: T.x, z: T.z, r: T.r, top: Math.round(L.y + (L.civic?.top ?? 14)) });
+    sites.push({ name: T.name, kind: T.kind, x: T.x, z: T.z, r: T.r, top: Math.round(L.y + (L.civic?.top ?? 14)), houses: near.reduce((n, m) => n + m.geometry.instanceCount, 0) });
   });
   sheet.needsUpdate = true;
 

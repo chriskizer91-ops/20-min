@@ -71,7 +71,7 @@ export function makeShade(renderer, group) {
     ground, lay,
     // look again from the sun, when the eye has moved on or the sun has turned; before(at, reach) shows what stands there
     update(eye, before, after) {
-      const S = U.uSun.value; if (Math.hypot(eye.x - was.x, eye.z - was.z) < 60 && S.distanceToSquared(sunWas) < 2e-6) return false;
+      const S = U.uSun.value; if (Math.hypot(eye.x - was.x, eye.z - was.z) < 30 && S.distanceToSquared(sunWas) < 2e-6) return false;
       was.copy(eye); sunWas.copy(S); dir.copy(S); if (dir.y < 0.07) { dir.y = 0.07; dir.normalize(); }
       right.crossVectors(flat, dir).normalize(); up.crossVectors(dir, right).normalize();
       // keep to whole dots of the map, so edges don't crawl as the eye moves

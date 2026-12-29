@@ -60,12 +60,12 @@ function portraits(renderer) {
 }
 
 // ---------- the material ----------
-const FULL = 620, FAR = 4300; // metres: every tree is there up to FULL; the last ones go at FAR
+const FULL = 620, FAR = 4000; // metres: every tree is there up to FULL; the last ones go at FAR
 const paint = (sheets, depth) => new THREE.ShaderMaterial({
   uniforms: { ...U, uInk: { value: sheets.colour }, uFacing: { value: sheets.facing }, uEye: { value: new THREE.Vector3() }, uReach: { value: new THREE.Vector2(FULL, FAR) } }, defines: depth ? { DEPTH: 1 } : {}, colorWrite: !depth, alphaToCoverage: !depth,
   vertexShader: /* glsl */`
     attribute vec4 iAt, iTint; attribute float iRank; uniform vec3 uEye; uniform vec2 uReach; ${AIR_GLSL} ${CLOUD_GLSL} ${SHADE_GLSL}
-    varying vec2 vP; varying vec3 vTint, vRight, vUp, vOut, vW; flat varying vec3 vCell; varying float vSh, vSnow;
+    varying vec2 vP; varying vec3 vTint, vRight, vUp, vOut, vW; flat varying vec3 vCell; varying float vSh, vSnow, vNear;
     void main() {
       float d = distance(uEye, iAt.xyz), dense = min(1.0, pow(uReach.x / d, 1.7)) * smoothstep(uReach.y, uReach.y * 0.72, d), here = smoothstep(iRank, iRank * 1.35 + 0.012, dense);
       float k = floor(iTint.a * 255.0 + 0.5), snow = step(31.5, k); k -= snow * 32.0;
@@ -83,6 +83,7 @@ const paint = (sheets, depth) => new THREE.ShaderMaterial({
       #ifndef DEPTH
         // how much sun gets to its foot and to its top (measured a little towards the sun, clear of the tree itself)
         vec3 c = mid + vec3(0.0, H * (hi - 0.5) * 0.8, 0.0); vSh = cloudShade(mid) * placeShade(c + uSun * H * 0.42, vec3(0.0)); q.z += H * 0.3;
+        vNear = smoothstep(0.7, 1.7, distance(cameraPosition, mid) / H); // one right in front of the eye melts away
         vec4 o = projectionMatrix * viewMatrix * vec4(p, 1.0), z = projectionMatrix * q; o.z = z.z / z.w * o.w; gl_Position = o;
       #else
         gl_Position = projectionMatrix * q;
@@ -90,7 +91,7 @@ const paint = (sheets, depth) => new THREE.ShaderMaterial({
       if (here <= 0.0 || H < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`,
   fragmentShader: /* glsl */`
-    varying vec2 vP; varying vec3 vTint, vRight, vUp, vOut, vW; flat varying vec3 vCell; varying float vSh, vSnow; uniform sampler2D uInk, uFacing;
+    varying vec2 vP; varying vec3 vTint, vRight, vUp, vOut, vW; flat varying vec3 vCell; varying float vSh, vSnow, vNear; uniform sampler2D uInk, uFacing;
     ${AIR_GLSL} ${NOISE_GLSL} ${LIT_GLSL}
     void main() {
       vec2 u = clamp(vP * 0.5 + 0.5, 0.008, 0.992), a = (vec2(vCell.x, vCell.y) + u) * vec2(${(1 / KINDS).toFixed(5)}, ${(1 / PITCH.length).toFixed(5)}), b = a + vec2(0.0, ${(1 / PITCH.length).toFixed(5)});
@@ -98,7 +99,7 @@ const paint = (sheets, depth) => new THREE.ShaderMaterial({
       #ifdef DEPTH
         if (c.a < 0.4) discard; gl_FragColor = vec4(1.0);
       #else
-        float px = max(fwidth(vP.x), fwidth(vP.y)), cut = mix(0.45, 0.26, clamp(px * 8.0, 0.0, 1.0)), al = clamp((c.a - cut) / max(fwidth(c.a), 0.12) + 0.5, 0.0, 1.0); if (al < 0.05) discard;
+        float px = max(fwidth(vP.x), fwidth(vP.y)), cut = mix(0.45, 0.26, clamp(px * 8.0, 0.0, 1.0)), al = clamp((c.a - cut) / max(fwidth(c.a), 0.12) + 0.5, 0.0, 1.0) * vNear; if (al < 0.05) discard;
         vec4 f = mix(texture2D(uFacing, a), texture2D(uFacing, b), vCell.z); vec3 m = f.xyz * 2.0 - 1.0, n = normalize(vRight * m.x + vUp * m.y + vOut * m.z);
         vec3 k = c.rgb * c.rgb * vTint; float ao = mix(0.35, 1.0, f.a) * mix(0.7, 1.0, smoothstep(-1.0, 0.5, vP.y)); k = mix(k, k * vec3(1.18, 1.10, 0.72), 0.4 * f.a);
         k = mix(k, vec3(0.60, 0.66, 0.74), vSnow * smoothstep(0.35, 0.8, n.y + 0.35 * (c.r - 0.75)) * 0.75);
@@ -115,8 +116,8 @@ const GREENS = [0x55702c, 0x486528, 0x62782f, 0x3e5a28, 0x6f7f34, 0x52692c], GOL
 const dot = (a, b, k) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(k, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); h = Math.imul(h ^ (h >>> 15), 2654435761); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const vn = (x, z, s, k) => { const u = x / s, v = z / s, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b); return (dot(i, j, k) * (1 - f) + dot(i + 1, j, k) * f) * (1 - g) + (dot(i, j + 1, k) * (1 - f) + dot(i + 1, j + 1, k) * f) * g; };
 const pick = (a, h) => a[Math.floor(h * a.length * 0.9999)];
-const STEP = 11.5, SMALL = 640, BIG = 1920, NEAR = 1500;
-const denseAt = (d) => Math.min(1, Math.pow(FULL / Math.max(1, d), 1.7)), CUT = denseAt(NEAR) * 1.0;
+const STEP = 11.5, SMALL = 640, BIG = 1920, NEAR = 1200;
+const denseAt = (d) => Math.min(1, Math.pow(FULL / Math.max(1, d), 1.7)), CUT = denseAt(NEAR);
 // what grows at a spot, or null: [height, kind, colour, snowy]
 function treeAt(x, z, h1, h2, h3) {
   const wob = (vn(x, z, 46, 3) - 0.5) * 44, kd = kindAt(x + wob, z - wob); if (kd < 3 || kd === 8) return null;

@@ -136,7 +136,8 @@ export function placePaint({ many = false, depth = false, snow = 0, lamps = 0 } 
         if (k == 8) { // crystal: light from inside, brighter through its thin edges and along its length
           float rim = pow(1.0 - abs(dot(n, eye)), 1.6), vein = n21(vec2(s.x * 0.5 + seed * 9.0, s.y * 0.09 - uTime * 0.05)), beat = 0.85 + 0.15 * sin(uTime * 0.9 + seed * 40.0 + s.y * 0.05);
           float facet = 0.55 + 0.45 * dot(n, normalize(vec3(0.4, 0.75, 0.35)));
-          col = c * litBy(n, 1.0, sh) * 0.55 + c * beat * (0.45 + 1.0 * vein * facet + 1.3 * rim) * mix(1.0, 1.5, uNight) * (0.4 + 2.4 * vMore.w) + skyAt(reflect(-eye, n)) * (0.12 + 0.35 * rim) + uSunCol * pow(max(dot(n, H), 0.0), 90.0) * sh * 2.0;
+          vec3 pure = c * c / max(max(c.r, c.g), max(c.b, 1e-3)); // its own colour, deeper
+          col = c * litBy(n, 1.0, sh) * 0.55 + mix(c, pure, 0.8) * beat * (0.45 + 1.0 * vein * facet + 1.3 * rim) * mix(1.0, 0.62, uNight) * (0.4 + 2.4 * vMore.w) + skyAt(reflect(-eye, n)) * (0.08 + 0.30 * rim) + uSunCol * pow(max(dot(n, H), 0.0), 90.0) * sh * 2.0;
         } else if (k == 11) col = c * litBy(n, 1.0, sh) * 0.6 + c * on * (3.0 + 5.0 * vMore.w);
         else {
           col = c * litBy(n, ao, sh);

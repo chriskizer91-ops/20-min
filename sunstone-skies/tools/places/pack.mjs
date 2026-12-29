@@ -4,13 +4,12 @@
 // The game puts them where they stand in Aethermoor, larger than life (src/look/places-marks.js).
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const from = process.argv[2], root = new URL('../..', import.meta.url).pathname;
-// which ones, by their number in the page's own list; `near` for those worth their finer make, `no`: colours to leave out (its trees: ours are better)
-const WANT = { 0: 'moonstair', 1: 'windneedle', 6: 'drift', 11: 'skygarden', 12: 'library', 13: 'elderhollow', 16: 'observatory', 17: 'beacon', 29: 'altar-home', 31: 'altar-mirrormere', 40: '', 42: 'stilts', 50: 'altar-heartwood', 51: 'oak', 53: 'ruins', 55: 'chapel', 57: 'treering', 59: 'hollowgiant', 60: 'rootbridge', 64: 'altar-northwood', 67: 'sawmill',
-  72: 'altar-harvest', 79: 'altar-stormwall', 80: 'lighthouse', 84: 'wreck', 89: 'altar-frostcrown', 97: 'altar-mesas', 99: 'canyon', 102: 'altar-glass' };
+// which ones, by their number in the page's own list (A.catalogue in the page); the game says how large each is drawn
+const WANT = { 0: 'moonstair', 1: 'windneedle', 6: 'drift', 11: 'skygarden', 13: 'elderhollow', 16: 'observatory', 29: 'altar-home', 31: 'altar-mirrormere', 50: 'altar-heartwood', 51: 'oak', 53: 'ruins', 59: 'hollowgiant', 64: 'altar-northwood', 
+  84: 'wreck', 89: 'altar-frostcrown', 97: 'altar-mesas', 102: 'altar-glass' };
 const list = JSON.parse(fs.readFileSync(from + '/models.json')), head = [], blobs = []; let at = 0;
 const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = Buffer.alloc((4 - b.length % 4) % 4); blobs.push(b, pad); const o = at; at += b.length + pad.length; return o; };
 for (const [i, name] of Object.entries(WANT)) {
-  if (!name) continue;
   const m = list.find((q) => q.i === +i && !q.near && !q.j); if (!m) { console.log('missing', i, name); continue; }
   const b = fs.readFileSync(`${from}/${m.file}.bin`), n = m.tris * 3, buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
   const P = new Float32Array(buf, 0, n * 3), C = new Float32Array(buf, n * 12, n * 3), KIND = new Uint8Array(buf, n * 24, n);
