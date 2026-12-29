@@ -74,7 +74,7 @@ export function makeStage(renderer, scene, camera, { clouds, lens }) {
       else if (uMixed > 0.5 && d >= 1.0) { // open sky, but a little darker than on both sides: a rope that missed the middle
         vec3 F = max(min(src(vUv - vec2(px.x, 0.0)), src(vUv + vec2(px.x, 0.0))), min(src(vUv - vec2(0.0, px.y)), src(vUv + vec2(0.0, px.y)))); float a = 1.0 - big(c) / max(big(F), 1e-5); if (a > 0.04) c = both(F, max(c - F * (1.0 - a), 0.0), a); }
       else c = aired(c, vUv, d);
-      vec4 q = texture2D(uCloudTex, vUv); c = c * q.a + q.rgb;
+      vec4 q = cloudsOver(vUv, d < 1.0 ? length(worldAt(vUv, d) - uCamPos) : 1e5); c = c * q.a + q.rgb;
       gl_FragColor = vec4(c, 1.0); gl_FragDepth = d; }`, { ...U, ...shade.uniforms, uSrc: { value: null }, uMixed: { value: 1 } }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth });
 
   // the sheets a picture is drawn on, w x h dots. (Many pictures added up smooth their own edges)
